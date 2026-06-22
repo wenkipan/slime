@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Design"
+  short_description: "游戏设计、机制平衡、关卡规划、玩家体验诊断与团队协作助手"
+  default_prompt: "Use $game-design to review and improve this game design."
