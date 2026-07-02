@@ -3,9 +3,13 @@ extends Control
 const GameData = preload("res://scripts/game_data.gd")
 const SlimeTheme = preload("res://scripts/slime_theme.gd")
 const AgentApi = preload("res://scripts/agent_api.gd")
+const UiPresenter = preload("res://scripts/ui/ui_presenter.gd")
 const MessageBus = preload("res://scripts/core/message_bus.gd")
+const CombatFlow = preload("res://scripts/core/combat_flow.gd")
+const RewardSystem = preload("res://scripts/core/reward_system.gd")
 const StatusHooks = preload("res://scripts/core/status_hooks.gd")
 const CardEffects = preload("res://scripts/core/card_effects.gd")
+const SelfTest = preload("res://scripts/tests/self_test.gd")
 
 const MAX_ROUNDS := GameData.MAX_ROUNDS
 const CARDS_PER_ROUND := GameData.CARDS_PER_ROUND
@@ -17,6 +21,7 @@ const NEGATIVE_DECK := GameData.NEGATIVE_DECK
 const HARMFUL_STATUSES := GameData.HARMFUL_STATUSES
 const STATUS_HELP := GameData.STATUS_HELP
 const REWARD_STAGE_TYPE := "type"
+const REWARD_STAGE_RANDOM_EVENT := "random_event_result"
 const REWARD_STAGE_GAIN := "gain"
 const REWARD_STAGE_UPGRADE := "upgrade"
 const REWARD_STAGE_REMOVE := "remove"
@@ -62,10 +67,18 @@ const REWARD_SECOND_EVENT_PATTERNS := [
 	[REWARD_STAGE_UPGRADE, REWARD_STAGE_UPGRADE, REWARD_KIND_RANDOM_EVENT],
 ]
 const REWARD_RANDOM_EVENT_KINDS := [REWARD_STAGE_SHOP, REWARD_STAGE_UPGRADE, REWARD_STAGE_REMOVE, REWARD_KIND_GOLD, REWARD_STAGE_SLIME_UPGRADE]
-const SLIME_UPGRADE_STATUS_OPTIONS := ["光合作用", "牺牲", "肥胖", "胃袋", "成长"]
+const DRAW_SOURCE_CARD_EFFECT := "card_effect"
+const DRAW_SOURCE_ROUND := "round"
+const DRAW_SOURCE_STATUS := "status"
+const DRAW_SOURCE_OTHER := "other"
 const NON_STACKING_STATUSES := [
 	"硬化", "胃袋", "成长", "基因克隆", "灵感", "遗产", "蒲公英", "突触", "巨无霸",
 	"近朱者赤", "幽灵", "膨胀爆发", "易碎", "回响", "不稳定",
+	"援军", "胃口", "细胞膜", "回馈", "肥沃核心", "不稳定增殖", "膨压", "消化液",
+	"胚胎池", "独居优势", "分泌物", "迟缓代谢", "连击触媒", "淬炼", "首餐",
+	"沉淀物", "低温储藏", "代谢", "过量培养", "杂质培养", "整备", "蜂群思维",
+	"过度汲取", "激素失调", "献祭召唤", "暴食奖励", "狂暴倒数", "迟缓巨兽",
+	"克隆实验", "净化仪式", "弃牌爆破", "献祭图腾",
 ]
 
 const COLOR_BG := SlimeTheme.COLOR_BG
@@ -90,6 +103,11 @@ var selected_slime_id := -1
 var current_round := 0
 var plays_this_round := 0
 var slimes_died_this_round := 0
+var slimes_grew_this_round := false
+var slimes_created_this_round := false
+var consume_triggers_this_round := 0
+var last_played_card_name := ""
+var slow_beast_active_ids: Array[int] = []
 var current_battle_index := 0
 var target_size := DEFAULT_TARGET_SIZE
 var round_hazards: Array = []
@@ -120,6 +138,8 @@ var pending_discard_count := -1
 var pending_action_count := -1
 var pending_card_index := -1
 var pending_targets: Array = []
+var active_card_growth_multiplier := 1.0
+var creating_unstable_bonus := false
 
 var pressure_label: Label
 var round_label: Label
@@ -237,7 +257,7 @@ func _build_header() -> Control:
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	title_box.add_child(title)
 	objective_label = Label.new()
-	objective_label.text = "%d 回合内把总体积撑到 %.0f；每回合抽五张，可按需提前结束" % [MAX_ROUNDS, DEFAULT_TARGET_SIZE]
+	objective_label.text = "%d 回合内把总体积撑到 %.0f；每回合基础抽五张，可按需提前结束" % [MAX_ROUNDS, DEFAULT_TARGET_SIZE]
 	objective_label.add_theme_font_size_override("font_size", 13)
 	objective_label.add_theme_color_override("font_color", COLOR_MUTED)
 	title_box.add_child(objective_label)
@@ -581,63 +601,11 @@ func _build_deck_overlay() -> Control:
 
 
 func start_new_game() -> void:
-	_build_card_defs()
-	upgraded_card_defs.clear()
-	upgraded_card_serial = 0
-	run_deck = GameData.starting_deck()
-	gold = 0
-	noncombat_events_remaining = 0
-	starting_slime_size_bonus = 0.0
-	starting_slime_statuses.clear()
-	shop_remove_count = 0
-	shop_refresh_count = 0
-	shop_choices.clear()
-	awaiting_reward = false
-	reward_stage = REWARD_STAGE_TYPE
-	reward_context_battle_number = 0
-	reward_context_event_group = REWARD_EVENT_GROUP_NONE
-	reward_context_tag = ""
-	reward_choices.clear()
-	_start_current_battle(true)
+	CombatFlow.start_new_game(self)
 
 
 func _start_current_battle(clear_history: bool = false) -> void:
-	_load_current_battle()
-	slimes.clear()
-	deck.clear()
-	hand.clear()
-	discard.clear()
-	negative_deck.clear()
-	upcoming_negative = ""
-	next_slime_id = 1
-	selected_slime_id = -1
-	current_round = 0
-	plays_this_round = 0
-	slimes_died_this_round = 0
-	max_plays_this_round = -1
-	skip_status_next = false
-	awaiting_reward = false
-	reward_stage = REWARD_STAGE_TYPE
-	reward_context_battle_number = 0
-	reward_context_event_group = REWARD_EVENT_GROUP_NONE
-	reward_context_tag = ""
-	reward_choices.clear()
-	noncombat_events_remaining = 0
-	shop_refresh_count = 0
-	shop_choices.clear()
-	game_over = false
-	_clear_pending_choices()
-	_create_slime(4.0 + starting_slime_size_bonus, starting_slime_statuses)
-	selected_slime_id = int(slimes[0]["id"])
-	_build_battle_deck()
-	if clear_history:
-		if log_label != null:
-			log_label.clear()
-		event_log.clear()
-	result_label.text = ""
-	_log("实验开始：第 %d 关，目标体积 %.0f。" % [current_battle_index + 1, target_size], "69d39b")
-	_start_next_round()
-	_refresh_all()
+	CombatFlow.start_current_battle(self, clear_history)
 
 
 func _load_current_battle() -> void:
@@ -660,20 +628,7 @@ func _build_battle_deck() -> void:
 
 
 func _start_next_round() -> void:
-	current_round += 1
-	plays_this_round = 0
-	slimes_died_this_round = 0
-	hand.clear()
-	_tick_status_cooldowns()
-	upcoming_negative = _draw_negative_card()
-	max_plays_this_round = _sticky_limit(upcoming_negative)
-	if current_round == 1:
-		_draw_opening_hand()
-	while hand.size() < CARDS_PER_ROUND and _draw_card_to_hand():
-		pass
-	_log("第 %d 回合：抽取 %d 张牌；本回合负面卡为 %s。" % [current_round, hand.size(), upcoming_negative], "82b6e8")
-	if max_plays_this_round >= 0:
-		_log("粘滞生效：本回合最多打出 %d 张牌。" % max_plays_this_round, "f4c95d")
+	CombatFlow.start_next_round(self)
 
 
 func _draw_negative_card() -> String:
@@ -692,13 +647,14 @@ func _sticky_limit(card_name: String) -> int:
 	return int(card_name.substr("粘滞".length()))
 
 
-func _draw_opening_hand() -> void:
+func _draw_opening_hand(draw_limit: int = CARDS_PER_ROUND) -> void:
 	for card_name in OPENING_HAND:
-		if hand.size() >= CARDS_PER_ROUND:
+		if hand.size() >= draw_limit:
 			return
 		if _take_card_from_deck(card_name):
 			if _add_card_to_hand(card_name):
-				_publish_game_event("card_drawn", {"card_name": card_name, "count": 1})
+				_publish_game_event("card_drawn", {"card_name": card_name, "count": 1, "source": DRAW_SOURCE_ROUND})
+				_trigger_draw_statuses(1)
 
 
 func _take_card_from_deck(card_name: String) -> bool:
@@ -709,13 +665,14 @@ func _take_card_from_deck(card_name: String) -> bool:
 	return false
 
 
-func _draw_card_to_hand() -> bool:
+func _draw_card_to_hand(source: String = DRAW_SOURCE_OTHER) -> bool:
 	var card_name := _draw_card_name()
 	if card_name == "":
 		return false
 	var added := _add_card_to_hand(card_name)
 	if added:
-		_publish_game_event("card_drawn", {"card_name": card_name, "count": 1})
+		_publish_game_event("card_drawn", {"card_name": card_name, "count": 1, "source": source})
+		_trigger_draw_statuses(1)
 	return added
 
 
@@ -745,14 +702,20 @@ func _create_slime(slime_size: float, statuses: Dictionary) -> Dictionary:
 		"size": maxf(slime_size, 0.0),
 		"statuses": _copy_statuses(statuses),
 		"inspiration_cooldown": 0,
+		"status_cooldowns": {},
+		"battle_status_used": {},
 	}
 	next_slime_id += 1
 	slimes.append(slime)
+	if current_round > 0:
+		slimes_created_this_round = true
 	_publish_game_event("slime_created", {
 		"slime_id": int(slime["id"]),
 		"size": float(slime["size"]),
 		"statuses": _copy_statuses(slime["statuses"]),
 	})
+	if current_round > 0 and not creating_unstable_bonus:
+		_trigger_unstable_proliferation(slime)
 	return slime
 
 
@@ -764,25 +727,349 @@ func _create_slime_copies(count: int, slime_size: float, statuses: Dictionary) -
 	return created
 
 
+func _apply_starting_slime_setup() -> void:
+	if slimes.is_empty():
+		return
+	var starter: Dictionary = slimes[0]
+	if _status_level(starter, "献祭图腾") > 0:
+		_add_status(starter, "牺牲", 3)
+
+
+func _current_round_draw_limit() -> int:
+	var limit := CARDS_PER_ROUND
+	limit += _status_holder_ids("过度汲取").size() * 2
+	if current_round == 1:
+		limit -= _status_holder_ids("献祭图腾").size() * 2
+	return maxi(limit, 0)
+
+
+func _battle_max_rounds() -> int:
+	return maxi(MAX_ROUNDS - (1 if not _status_holder_ids("狂暴倒数").is_empty() else 0), 1)
+
+
+func _slime_can_trigger_status(slime: Dictionary, status: String) -> bool:
+	if slime.is_empty() or not _slime_exists(int(slime["id"])):
+		return false
+	if _status_level(slime, status) <= 0:
+		return false
+	if _status_effects_suppressed():
+		return false
+	if status != "过度汲取" and _status_level(slime, "过度汲取") > 0:
+		return false
+	return true
+
+
+func _status_effects_suppressed() -> bool:
+	return skip_status_next or upcoming_negative == "冬眠"
+
+
+func _status_holder_ids(status: String, excluded_id: int = -1) -> Array[int]:
+	var ids: Array[int] = []
+	for slime in slimes:
+		var slime_id := int(slime["id"])
+		if slime_id == excluded_id:
+			continue
+		if _slime_can_trigger_status(slime, status):
+			ids.append(slime_id)
+	return ids
+
+
+func _status_ready(slime: Dictionary, status: String) -> bool:
+	if not _slime_can_trigger_status(slime, status):
+		return false
+	var cooldowns: Dictionary = slime.get("status_cooldowns", {})
+	return int(cooldowns.get(status, 0)) <= 0
+
+
+func _mark_status_cooldown(slime: Dictionary, status: String, turns: int = 1) -> void:
+	if slime.is_empty():
+		return
+	var cooldowns: Dictionary = slime.get("status_cooldowns", {})
+	cooldowns[status] = maxi(turns, 1)
+	slime["status_cooldowns"] = cooldowns
+
+
+func _claim_status_cooldown(slime: Dictionary, status: String) -> bool:
+	if not _status_ready(slime, status):
+		return false
+	_mark_status_cooldown(slime, status)
+	return true
+
+
+func _status_battle_ready(slime: Dictionary, status: String) -> bool:
+	if not _slime_can_trigger_status(slime, status):
+		return false
+	var used: Dictionary = slime.get("battle_status_used", {})
+	return not bool(used.get(status, false))
+
+
+func _mark_battle_status_used(slime: Dictionary, status: String) -> void:
+	if slime.is_empty():
+		return
+	var used: Dictionary = slime.get("battle_status_used", {})
+	used[status] = true
+	slime["battle_status_used"] = used
+
+
+func _random_slime() -> Dictionary:
+	if slimes.is_empty():
+		return {}
+	return slimes[rng.randi_range(0, slimes.size() - 1)]
+
+
+func _grow_random_slime(amount: float) -> bool:
+	var target := _random_slime()
+	if target.is_empty():
+		return false
+	_grow_slime(target, amount)
+	return true
+
+
+func _add_status_to_random_slime(status: String, amount: int = 1) -> bool:
+	var target := _random_slime()
+	if target.is_empty():
+		return false
+	return _add_status(target, status, amount)
+
+
+func _trigger_draw_statuses(count: int = 1) -> void:
+	if count <= 0:
+		return
+	for holder_id in _status_holder_ids("分泌物"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_ready(holder, "分泌物"):
+			continue
+		_mark_status_cooldown(holder, "分泌物")
+		if _add_status_to_random_slime("牺牲", 1):
+			_log("分泌物触发：抽牌时随机个体获得牺牲1。", "82b6e8")
+
+
+func _trigger_round_start_statuses() -> void:
+	if slimes.size() == 1:
+		for holder_id in _status_holder_ids("迟缓巨兽"):
+			if not slow_beast_active_ids.has(holder_id):
+				slow_beast_active_ids.append(holder_id)
+		for holder_id in _status_holder_ids("独居优势"):
+			if _draw_card_to_hand(DRAW_SOURCE_STATUS):
+				_log("独居优势触发：回合开始仅有 1 个个体，抽 1 张牌。", "82b6e8")
+	if current_round == 2:
+		for holder_id in _status_holder_ids("援军"):
+			if not _find_slime(holder_id).is_empty():
+				_create_slime(2.0, {"牺牲": 2})
+				_log("援军触发：第二回合开始创造 size2 / 牺牲2 个体。", "82b6e8")
+	if current_round == 4:
+		for holder_id in _status_holder_ids("整备"):
+			if _find_slime(holder_id).is_empty():
+				continue
+			for slime in slimes:
+				if float(slime["size"]) >= 8.0:
+					_grow_slime(slime, 2.0)
+			_log("整备触发：第4回合开始，size>=8 的个体增长2。", "82b6e8")
+	if current_round == 5:
+		for holder_id in _status_holder_ids("膨压"):
+			if _find_slime(holder_id).is_empty():
+				continue
+			for slime in slimes:
+				var layers := _status_layer_count(slime["statuses"])
+				if layers > 0:
+					_grow_slime(slime, float(layers))
+			_log("膨压触发：第5回合开始，所有个体按自身状态层数增长。", "82b6e8")
+
+
+func _trigger_round_end_statuses(grew_before_end_statuses: bool, created_before_end_statuses: bool) -> void:
+	if not created_before_end_statuses:
+		for holder_id in _status_holder_ids("沉淀物"):
+			if _find_slime(holder_id).is_empty():
+				continue
+			if _add_status_to_random_slime("光合作用", 1):
+				_log("沉淀物触发：本回合无新个体，随机个体获得光合作用1。", "82b6e8")
+	for holder_id in _status_holder_ids("胚胎池"):
+		if not _find_slime(holder_id).is_empty():
+			_create_slime(1.0, {})
+			_log("胚胎池触发：回合结束创造 1 个 size1 个体。", "82b6e8")
+	for holder_id in _status_holder_ids("低温储藏"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty():
+			continue
+		if _status_layer_count(holder["statuses"]) == _status_level(holder, "低温储藏"):
+			_grow_slime(holder, 6.0)
+			_log("低温储藏触发：没有其他状态，自身增长6。", "82b6e8")
+	if plays_this_round <= 3:
+		for holder_id in _status_holder_ids("代谢"):
+			if not _find_slime(holder_id).is_empty():
+				_grow_all(1.0)
+				_log("代谢触发：本回合打出不超过3张牌，所有个体增长1。", "82b6e8")
+	if not grew_before_end_statuses:
+		for holder_id in _status_holder_ids("迟缓代谢"):
+			if not _find_slime(holder_id).is_empty():
+				_grow_all(1.0)
+				_log("迟缓代谢触发：本回合无增长，所有个体增长1。", "82b6e8")
+	for holder_id in _status_holder_ids("杂质培养"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty():
+			continue
+		if holder["statuses"].size() >= 3:
+			_grow_slime(holder, 3.0)
+			_log("杂质培养触发：状态数不少于3，自身增长3。", "82b6e8")
+	var size_one_count := _size_one_slime_count()
+	if size_one_count > 0:
+		for holder_id in _status_holder_ids("蜂群思维"):
+			if _find_slime(holder_id).is_empty():
+				continue
+			var largest := _largest_slime()
+			if not largest.is_empty():
+				_grow_slime(largest, float(size_one_count * 2))
+				_log("蜂群思维触发：%d 个 size1 个体使最大个体增长 %d。" % [size_one_count, size_one_count * 2], "82b6e8")
+	if consume_triggers_this_round >= 3:
+		for holder_id in _status_holder_ids("暴食奖励"):
+			if not _find_slime(holder_id).is_empty():
+				_create_slime(5.0, {})
+				_log("暴食奖励触发：本回合吞噬至少3次，创造 size5 个体。", "82b6e8")
+
+
+func _size_one_slime_count() -> int:
+	var count := 0
+	for slime in slimes:
+		if is_equal_approx(float(slime["size"]), 1.0):
+			count += 1
+	return count
+
+
+func _trigger_unstable_proliferation(created_slime: Dictionary) -> void:
+	if created_slime.is_empty():
+		return
+	var created_id := int(created_slime["id"])
+	var bonus_size := float(created_slime["size"]) * 0.5
+	if bonus_size <= 0.0:
+		return
+	var created_statuses := _copy_statuses(created_slime["statuses"])
+	for holder_id in _status_holder_ids("不稳定增殖", created_id):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_ready(holder, "不稳定增殖"):
+			continue
+		_mark_status_cooldown(holder, "不稳定增殖")
+		creating_unstable_bonus = true
+		var extra := _create_slime(bonus_size, created_statuses)
+		creating_unstable_bonus = false
+		if not extra.is_empty():
+			_log("不稳定增殖触发：额外创造 1 个 size%s 同状态个体。" % _format_size(bonus_size), "82b6e8")
+
+
+func _trigger_fertile_core(slime: Dictionary, gained_status: String) -> void:
+	if gained_status == "肥沃核心" or slime.is_empty() or not _status_ready(slime, "肥沃核心"):
+		return
+	_mark_status_cooldown(slime, "肥沃核心")
+	_grow_slime(slime, 2.0)
+	_log("肥沃核心触发：#%d 获得状态后增长2。" % int(slime["id"]), "82b6e8")
+
+
+func _trigger_overgrowth_culture(slime: Dictionary, growth_amount: float) -> void:
+	if growth_amount < 6.0 or slime.is_empty() or not _status_ready(slime, "过量培养"):
+		return
+	_mark_status_cooldown(slime, "过量培养")
+	_grow_slime(slime, 2.0)
+	_log("过量培养触发：#%d 单次增长不低于6，额外增长2。" % int(slime["id"]), "82b6e8")
+
+
+func _growth_multiplier_for_card(card: Dictionary) -> float:
+	if not _card_has_tag(_base_card_name(card), "增长"):
+		return 1.0
+	var multiplier := 1.0
+	for holder_id in _status_holder_ids("激素失调"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_ready(holder, "激素失调"):
+			continue
+		_mark_status_cooldown(holder, "激素失调")
+		multiplier *= 2.0
+		_log("激素失调触发：首张增长牌效果翻倍。", "82b6e8")
+	return multiplier
+
+
+func _clone_experiment_extra_casts(card: Dictionary) -> int:
+	if not _card_has_tag(_base_card_name(card), "创造"):
+		return 0
+	var extra_casts := 0
+	for holder_id in _status_holder_ids("克隆实验"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_battle_ready(holder, "克隆实验"):
+			continue
+		_mark_battle_status_used(holder, "克隆实验")
+		extra_casts += 1
+	return extra_casts
+
+
+func _trigger_first_meal(primary_slime_id: int) -> void:
+	var eater := _find_slime(primary_slime_id)
+	if eater.is_empty():
+		return
+	for holder_id in _status_holder_ids("首餐"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_ready(holder, "首餐"):
+			continue
+		_mark_status_cooldown(holder, "首餐")
+		_grow_slime(eater, 2.0)
+		_log("首餐触发：首张吞噬牌的吞噬者增长2。", "82b6e8")
+
+
+func _trigger_exhaust_card_feedback() -> void:
+	for holder_id in _status_holder_ids("回馈"):
+		if not _find_slime(holder_id).is_empty() and _grow_random_slime(1.0):
+			_log("回馈触发：打出消耗牌，随机个体增长1。", "82b6e8")
+
+
+func _trigger_combo_catalyst() -> void:
+	for holder_id in _status_holder_ids("连击触媒"):
+		var holder := _find_slime(holder_id)
+		if holder.is_empty() or not _status_ready(holder, "连击触媒"):
+			continue
+		_mark_status_cooldown(holder, "连击触媒")
+		_create_slime(1.0, {"牺牲": 1})
+		_log("连击触媒触发：连续打出同名牌，创造 size1 / 牺牲1 个体。", "82b6e8")
+
+
+func _trigger_discard_statuses(count: int) -> void:
+	for index in range(maxi(count, 0)):
+		for holder_id in _status_holder_ids("弃牌爆破"):
+			if not _find_slime(holder_id).is_empty() and _grow_random_slime(2.0):
+				_log("弃牌爆破触发：弃牌时随机个体 size+2。", "82b6e8")
+
+
+func _trigger_sacrifice_summon(victim_id: int) -> void:
+	for holder_id in _status_holder_ids("献祭召唤", victim_id):
+		if not _find_slime(holder_id).is_empty():
+			_create_slime(1.0, {})
+			_log("献祭召唤触发：消灭个体时创造 size1 个体。", "82b6e8")
+
+
+func _notify_status_layers_removed(slime: Dictionary, amount: int, source_triggers_tempering: bool, ritual_holder_ids: Array) -> void:
+	if amount <= 0:
+		return
+	if source_triggers_tempering and not slime.is_empty() and _slime_exists(int(slime["id"])):
+		_grow_slime(slime, float(amount))
+		_log("淬炼触发：#%d 失去 %d 层状态并增长 %d。" % [int(slime["id"]), amount, amount], "82b6e8")
+	for holder_id in ritual_holder_ids:
+		if _find_slime(int(holder_id)).is_empty():
+			continue
+		var drawn := _draw_cards_to_hand(amount, DRAW_SOURCE_STATUS)
+		if drawn > 0:
+			_log("净化仪式触发：史莱姆失去状态，抽取 %d 张牌。" % drawn, "82b6e8")
+
+
 func _refresh_all() -> void:
-	_refresh_header()
-	_refresh_slimes()
-	_refresh_hand()
-	_refresh_round_info()
-	_refresh_reward_overlay()
-	_refresh_deck_overlay()
+	UiPresenter.refresh_all(self)
 
 
 func _refresh_header() -> void:
 	var total := _total_size()
-	objective_label.text = "第 %d 关：%d 回合内把总体积撑到 %.0f；每回合抽五张，可按需提前结束" % [
+	objective_label.text = "第 %d 关：%d 回合内把总体积撑到 %.0f；本回合抽牌上限 %d" % [
 		current_battle_index + 1,
-		MAX_ROUNDS,
+		_battle_max_rounds(),
 		target_size,
+		_current_round_draw_limit(),
 	]
 	pressure_label.text = "瓶压\n%s / %.0f" % [_format_size(total), target_size]
 	pressure_label.add_theme_color_override("font_color", COLOR_LIME if total < target_size else COLOR_YELLOW)
-	round_label.text = "回合\n%d / %d" % [current_round, MAX_ROUNDS]
+	round_label.text = "回合\n%d / %d" % [current_round, _battle_max_rounds()]
 	pile_label.text = "牌堆\n%d 抽 / %d 弃" % [deck.size(), discard.size()]
 	gold_label.text = "金币\n%d" % gold
 	gold_label.add_theme_color_override("font_color", COLOR_YELLOW)
@@ -908,6 +1195,8 @@ func _refresh_reward_overlay() -> void:
 	_clear_container(reward_overlay_choices)
 	_refresh_reward_back_button()
 	match reward_stage:
+		REWARD_STAGE_RANDOM_EVENT:
+			_refresh_random_event_result_choices()
 		REWARD_STAGE_GAIN:
 			_refresh_gain_reward_choices()
 		REWARD_STAGE_UPGRADE:
@@ -925,7 +1214,7 @@ func _refresh_reward_overlay() -> void:
 
 
 func _refresh_reward_back_button() -> void:
-	reward_overlay_skip_button.visible = reward_stage != REWARD_STAGE_TYPE
+	reward_overlay_skip_button.visible = reward_stage != REWARD_STAGE_TYPE and reward_stage != REWARD_STAGE_RANDOM_EVENT
 	reward_overlay_skip_button.disabled = game_over
 	reward_overlay_skip_reward_button.visible = reward_stage == REWARD_STAGE_GAIN or reward_stage == REWARD_STAGE_UPGRADE
 	reward_overlay_skip_reward_button.disabled = game_over
@@ -987,6 +1276,55 @@ func _refresh_reward_type_choices() -> void:
 				fill = Color("4a3f24")
 			REWARD_KIND_RANDOM_EVENT:
 				fill = Color("3f3d30")
+			REWARD_STAGE_SLIME_UPGRADE:
+				fill = Color("24424a")
+		button.add_theme_stylebox_override("normal", _stylebox(fill, 10, COLOR_YELLOW, 2))
+		button.add_theme_stylebox_override("hover", _stylebox(fill.lightened(0.10), 10, Color("ffffff"), 2))
+		button.add_theme_stylebox_override("pressed", _stylebox(fill.darkened(0.12), 10, Color("ffffff"), 2))
+		button.add_theme_color_override("font_color", COLOR_TEXT)
+		button.disabled = game_over
+		button.pressed.connect(_choose_reward.bind(index))
+		reward_overlay_choices.add_child(button)
+
+
+func _refresh_random_event_result_choices() -> void:
+	var choice: Dictionary = reward_choices[0] if not reward_choices.is_empty() and typeof(reward_choices[0]) == TYPE_DICTIONARY else {}
+	var choice_name := str(choice.get("name", "未知事件"))
+	reward_overlay_title.text = "随机事件 · 结果已揭示"
+	reward_overlay_subtitle.text = "随机到了「%s」。点击下方事件后触发；当前金币 %d，卡组 %d 张。" % [
+		choice_name,
+		gold,
+		run_deck.size(),
+	]
+	for index in range(reward_choices.size()):
+		var result_choice = reward_choices[index]
+		if typeof(result_choice) != TYPE_DICTIONARY:
+			continue
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(260, 140)
+		button.text = "%s\n%s" % [
+			str(result_choice.get("name", "")),
+			str(result_choice.get("description", "")),
+		]
+		button.tooltip_text = "触发随机结果：%s\n%s" % [
+			str(result_choice.get("name", "")),
+			str(result_choice.get("tooltip", result_choice.get("description", ""))),
+		]
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override("font_size", 15)
+		var fill := Color("3f3d30")
+		match str(result_choice.get("kind", "")):
+			REWARD_STAGE_GAIN:
+				fill = Color("244a38")
+			REWARD_STAGE_UPGRADE:
+				fill = Color("4a3f24")
+			REWARD_STAGE_REMOVE:
+				fill = Color("4a2d33")
+			REWARD_STAGE_SHOP:
+				fill = Color("3d3550")
+			REWARD_KIND_GOLD:
+				fill = Color("4a3f24")
 			REWARD_STAGE_SLIME_UPGRADE:
 				fill = Color("24424a")
 		button.add_theme_stylebox_override("normal", _stylebox(fill, 10, COLOR_YELLOW, 2))
@@ -1096,7 +1434,7 @@ func _refresh_slime_upgrade_choices() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size = Vector2(220, 128)
 		button.text = "%s\n%s" % [str(choice.get("name", "")), str(choice.get("description", ""))]
-		button.tooltip_text = str(choice.get("description", ""))
+		button.tooltip_text = str(choice.get("tooltip", choice.get("description", "")))
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_font_size_override("font_size", 13)
@@ -1446,50 +1784,11 @@ func _on_end_round_button_pressed() -> void:
 
 
 func _play_card(index: int) -> void:
-	if game_over or awaiting_reward or index < 0 or index >= hand.size():
-		return
-	if pending_card_index == index:
-		_cancel_pending_card()
-		return
-	if pending_card_index >= 0:
-		return
-	var card: Dictionary = hand[index]
-	var targets_needed := _card_targets_needed(card)
-	if targets_needed > 0 and pending_targets.size() < targets_needed:
-		pending_card_index = index
-		_log("%s：请选择 %d 个目标。" % [card["name"], targets_needed], "f4c95d")
-		_refresh_all()
-		return
-	_commit_card(index)
+	CombatFlow.play_card(self, index)
 
 
 func _commit_card(index: int) -> void:
-	var card: Dictionary = hand[index]
-	if pending_targets.size() >= 1:
-		selected_slime_id = int(pending_targets[0])
-	if pending_targets.size() >= 2:
-		pending_secondary_slime_id = int(pending_targets[1])
-	pending_card_index = -1
-	pending_targets.clear()
-	hand.remove_at(index)
-	plays_this_round += 1
-	_log("第 %d 回合：打出 %s（已打出 %d 张）。" % [current_round, card["name"], plays_this_round], "69d39b")
-	_execute_card(card)
-	_clear_pending_choices()
-	if _card_is_exhaust(card):
-		_log("%s 被消耗，未进入弃牌堆。" % str(card["name"]), "f4c95d")
-	else:
-		discard.append(str(card["name"]))
-	_remove_dead_slimes()
-	_check_end_condition()
-	if not game_over and not awaiting_reward:
-		if max_plays_this_round >= 0 and plays_this_round >= max_plays_this_round and not hand.is_empty():
-			_log("粘滞达到上限，剩余手牌被迫弃置。", "f4c95d")
-			_discard_remaining_hand()
-			_finish_round()
-		elif hand.is_empty():
-			_finish_round()
-	_refresh_all()
+	CombatFlow.commit_card(self, index)
 
 
 func _add_pending_target(slime_id: int) -> void:
@@ -1522,50 +1821,11 @@ func _cancel_pending_card() -> void:
 
 
 func _end_player_phase() -> void:
-	if game_over or awaiting_reward or hand.is_empty():
-		return
-	var skipped_names := PackedStringArray()
-	for card in hand:
-		var card_name := str(card["name"])
-		skipped_names.append(card_name)
-		discard.append(card_name)
-	var skipped_count := hand.size()
-	hand.clear()
-	_log("第 %d 回合：结束玩家阶段，弃掉 %d 张手牌：%s。" % [
-		current_round,
-		skipped_count,
-		", ".join(skipped_names),
-	], "93a8b8")
-	_finish_round()
-	_refresh_all()
+	CombatFlow.end_player_phase(self)
 
 
 func _finish_round() -> void:
-	if upcoming_negative != "":
-		var negative_card: Dictionary = card_defs[upcoming_negative]
-		_log("第 %d 回合负面卡阶段：触发 %s。" % [current_round, upcoming_negative], "f4c95d")
-		_execute_card(negative_card)
-		upcoming_negative = ""
-		_remove_dead_slimes()
-		_check_end_condition()
-		if game_over or awaiting_reward:
-			return
-	if skip_status_next:
-		skip_status_next = false
-		_log("冬眠生效：本回合状态效果不触发。", "82b6e8")
-	else:
-		_resolve_round_statuses()
-		_remove_dead_slimes()
-		_check_end_condition()
-		if game_over or awaiting_reward:
-			return
-	if current_round >= MAX_ROUNDS:
-		game_over = true
-		result_label.text = "%d 回合结束，瓶子没有破裂。" % MAX_ROUNDS
-		result_label.add_theme_color_override("font_color", COLOR_RED)
-		_log("实验失败：%d 回合后总体积不足。" % MAX_ROUNDS, "ee6b6e")
-	else:
-		_start_next_round()
+	CombatFlow.finish_round(self)
 
 
 func _execute_card(card: Dictionary) -> void:
@@ -1634,7 +1894,10 @@ func _plunder_statuses_into_photosynthesis(target: Dictionary) -> void:
 	if layers <= 0:
 		_log("掠夺需要目标携带状态。", "93a8b8")
 		return
+	var source_triggers_tempering := _slime_can_trigger_status(target, "淬炼")
+	var ritual_holder_ids := _status_holder_ids("净化仪式")
 	target["statuses"].clear()
+	_notify_status_layers_removed(target, layers, source_triggers_tempering, ritual_holder_ids)
 	_add_status(target, "光合作用", layers)
 
 
@@ -1645,7 +1908,7 @@ func _transfer_status_to_secondary(source: Dictionary) -> void:
 	if receiver.is_empty():
 		_log("基因剥离需要指定 B 目标。", "ee6b6e")
 		return
-	if _status_level(receiver, "硬化") > 0:
+	if _slime_can_trigger_status(receiver, "硬化"):
 		_log("基因剥离的 B 目标无法携带更多状态。", "ee6b6e")
 		return
 	var status := pending_status_choice if pending_status_choice != "" else _dominant_status_name(source)
@@ -1654,7 +1917,10 @@ func _transfer_status_to_secondary(source: Dictionary) -> void:
 		return
 	var amount := _status_level(source, status)
 	if _add_status(receiver, status, amount):
+		var source_triggers_tempering := _slime_can_trigger_status(source, "淬炼")
+		var ritual_holder_ids := _status_holder_ids("净化仪式")
 		source["statuses"].erase(status)
+		_notify_status_layers_removed(source, amount, source_triggers_tempering, ritual_holder_ids)
 		_log("基因剥离将 %s%d 从 #%d 转移到 #%d。" % [
 			status,
 			amount,
@@ -1769,7 +2035,7 @@ func _spore_burst(target: Dictionary) -> void:
 func _distribute_copied_status_layers_randomly(source_statuses: Dictionary, copies_per_layer: int, excluded_id: int = -1) -> int:
 	var receiver_ids: Array[int] = []
 	for slime in slimes:
-		if int(slime["id"]) == excluded_id or _status_level(slime, "硬化") > 0:
+		if int(slime["id"]) == excluded_id or _slime_can_trigger_status(slime, "硬化"):
 			continue
 		receiver_ids.append(int(slime["id"]))
 	if receiver_ids.is_empty() or copies_per_layer <= 0:
@@ -1800,7 +2066,7 @@ func _filter_status_receiver_ids(receiver_ids: Array[int]) -> Array[int]:
 	var filtered: Array[int] = []
 	for receiver_id in receiver_ids:
 		var receiver := _find_slime(int(receiver_id))
-		if receiver.is_empty() or _status_level(receiver, "硬化") > 0:
+		if receiver.is_empty() or _slime_can_trigger_status(receiver, "硬化"):
 			continue
 		filtered.append(int(receiver_id))
 	return filtered
@@ -1809,19 +2075,29 @@ func _filter_status_receiver_ids(receiver_ids: Array[int]) -> Array[int]:
 func _grow_slime(slime: Dictionary, amount: float, include_photosynthesis: bool = true) -> void:
 	if slime.is_empty() or not _slime_exists(int(slime["id"])) or amount <= 0.0:
 		return
-	var actual := amount
-	if include_photosynthesis:
+	var actual := amount * active_card_growth_multiplier
+	if include_photosynthesis and _slime_can_trigger_status(slime, "光合作用"):
 		actual += float(_status_level(slime, "光合作用"))
-	var clean_level := _status_level(slime, "洁净")
+	var clean_level := _status_level(slime, "洁净") if _slime_can_trigger_status(slime, "洁净") else 0
 	if clean_level > 0 and slime["statuses"].size() < 3:
 		actual += float(clean_level)
+	if _slime_can_trigger_status(slime, "巨无霸") and float(slime["size"]) > 30.0:
+		actual *= 1.5
+	if not _status_holder_ids("狂暴倒数").is_empty():
+		actual *= 1.5
+	if slow_beast_active_ids.has(int(slime["id"])):
+		actual += 4.0
+	if actual <= 0.0:
+		return
 	slime["size"] = float(slime["size"]) + actual
+	slimes_grew_this_round = true
 	_apply_growth_status(slime)
 	_apply_inspiration_status(slime)
+	_trigger_overgrowth_culture(slime, actual)
 
 
 func _apply_growth_status(slime: Dictionary) -> void:
-	if slime.is_empty() or _status_level(slime, "成长") <= 0:
+	if slime.is_empty() or not _slime_can_trigger_status(slime, "成长") or _status_level(slime, "成长") <= 0:
 		return
 	var candidates: Array = []
 	var statuses: Dictionary = slime["statuses"]
@@ -1843,12 +2119,12 @@ func _status_can_stack(status: String) -> bool:
 
 
 func _apply_inspiration_status(slime: Dictionary) -> void:
-	if slime.is_empty() or _status_level(slime, "灵感") <= 0:
+	if slime.is_empty() or not _slime_can_trigger_status(slime, "灵感") or _status_level(slime, "灵感") <= 0:
 		return
 	if int(slime.get("inspiration_cooldown", 0)) > 0:
 		return
 	slime["inspiration_cooldown"] = 1
-	if _draw_card_to_hand():
+	if _draw_card_to_hand(DRAW_SOURCE_STATUS):
 		_log("灵感触发：#%d 增长后抽取 1 张牌。" % int(slime["id"]), "82b6e8")
 	else:
 		_log("灵感触发，但抽牌堆为空。", "93a8b8")
@@ -1859,6 +2135,16 @@ func _tick_status_cooldowns() -> void:
 		var cooldown := int(slime.get("inspiration_cooldown", 0))
 		if cooldown > 0:
 			slime["inspiration_cooldown"] = cooldown - 1
+		var status_cooldowns: Dictionary = slime.get("status_cooldowns", {})
+		var keys := status_cooldowns.keys()
+		for key in keys:
+			var status := str(key)
+			var remaining := int(status_cooldowns.get(status, 0)) - 1
+			if remaining > 0:
+				status_cooldowns[status] = remaining
+			else:
+				status_cooldowns.erase(status)
+		slime["status_cooldowns"] = status_cooldowns
 
 
 func _split_slime(slime: Dictionary, parts: int) -> Array:
@@ -1869,9 +2155,9 @@ func _split_slime(slime: Dictionary, parts: int) -> Array:
 		_log("个体数量已达上限，无法继续分裂。", "ee6b6e")
 		return []
 	var original_statuses := _copy_statuses(slime["statuses"])
-	var fragment_count := _status_level(slime, "碎片")
+	var fragment_count := _status_level(slime, "碎片") if _slime_can_trigger_status(slime, "碎片") else 0
 	var piece_size := float(slime["size"]) / float(parts)
-	var split_statuses := _clone_statuses_for_parts(original_statuses, parts) if _status_level(slime, "基因克隆") > 0 else _distribute_statuses(original_statuses, parts)
+	var split_statuses := _clone_statuses_for_parts(original_statuses, parts) if _slime_can_trigger_status(slime, "基因克隆") else _distribute_statuses(original_statuses, parts)
 	var pieces: Array = [slime]
 	slime["size"] = piece_size
 	slime["statuses"] = split_statuses[0]
@@ -1912,7 +2198,7 @@ func _merge_all() -> void:
 	var eater := _largest_slime()
 	var victim_ids: Array[int] = []
 	for slime in slimes:
-		if int(slime["id"]) != int(eater["id"]) and _status_level(slime, "硬化") <= 0:
+		if int(slime["id"]) != int(eater["id"]) and not _slime_can_trigger_status(slime, "硬化"):
 			victim_ids.append(int(slime["id"]))
 	for victim_id in victim_ids:
 		var victim := _find_slime(victim_id)
@@ -1985,27 +2271,33 @@ func _secondary_target_is_valid(primary_id: int, secondary_id: int) -> bool:
 func _consume(eater: Dictionary, victim: Dictionary) -> bool:
 	if eater.is_empty() or victim.is_empty() or eater == victim:
 		return false
-	if _status_level(victim, "硬化") > 0:
+	if _slime_can_trigger_status(victim, "硬化"):
 		_log("硬化个体无法被吞噬。", "ee6b6e")
 		return false
 	var victim_size := float(victim["size"])
 	var victim_statuses := _copy_statuses(victim["statuses"])
+	var victim_statuses_suppressed := _status_effects_suppressed() or int(victim_statuses.get("过度汲取", 0)) > 0
 	var victim_had_status := _status_layer_count(victim_statuses) > 0
 	var victim_id := int(victim["id"])
 	eater["size"] = float(eater["size"]) + victim_size
+	consume_triggers_this_round += 1
 	slimes.erase(victim)
 	slimes_died_this_round += 1
 	if selected_slime_id == victim_id:
 		selected_slime_id = int(eater["id"]) if _slime_exists(int(eater["id"])) else -1
-	if _status_level(eater, "硬化") <= 0:
+	if not _slime_can_trigger_status(eater, "硬化"):
 		for status in victim_statuses.keys():
 			_add_status(eater, str(status), int(victim_statuses[status]))
 	var victim_obesity := int(victim_statuses.get("肥胖", 0))
-	if victim_obesity > 0:
+	if victim_obesity > 0 and not victim_statuses_suppressed:
 		_create_slime(float(victim_obesity), {})
-	if _status_level(eater, "胃袋") > 0:
+	if int(victim_statuses.get("胃口", 0)) > 0 and not victim_statuses_suppressed:
+		_draw_cards_to_hand(int(victim_statuses.get("胃口", 0)), DRAW_SOURCE_STATUS)
+	if _slime_can_trigger_status(eater, "胃袋") and _status_level(eater, "胃袋") > 0:
 		_add_status(eater, "肥胖", 1)
-	var greed := _status_level(eater, "贪婪")
+	if not victim_had_status and _slime_can_trigger_status(eater, "消化液"):
+		_grow_slime(eater, 2.0)
+	var greed := _status_level(eater, "贪婪") if _slime_can_trigger_status(eater, "贪婪") else 0
 	if greed > 0 and victim_had_status:
 		_grow_slime(eater, float(greed))
 	_apply_death_triggers(victim_statuses, victim_id)
@@ -2027,18 +2319,27 @@ func _destroy_slime(slime: Dictionary, sacrifice_multiplier: int = 1) -> bool:
 
 
 func _apply_death_triggers(victim_statuses: Dictionary, victim_id: int, sacrifice_multiplier: int = 1) -> void:
-	var sacrifice := int(victim_statuses.get("牺牲", 0)) * maxi(sacrifice_multiplier, 0)
-	if sacrifice > 0:
-		_grow_all(float(sacrifice))
+	if _status_effects_suppressed():
+		return
+	var victim_statuses_suppressed := int(victim_statuses.get("过度汲取", 0)) > 0
+	if not victim_statuses_suppressed:
+		var sacrifice := int(victim_statuses.get("牺牲", 0)) * maxi(sacrifice_multiplier, 0)
+		if sacrifice > 0:
+			_grow_all(float(sacrifice))
 	_trigger_elegy_growth(victim_id)
-	if int(victim_statuses.get("遗产", 0)) > 0:
-		_copy_legacy_statuses_to_random_survivor(victim_statuses, victim_id)
+	if not victim_statuses_suppressed:
+		var membrane := int(victim_statuses.get("细胞膜", 0))
+		for index in range(membrane):
+			_grow_random_slime(1.0)
+		if int(victim_statuses.get("遗产", 0)) > 0:
+			_copy_legacy_statuses_to_random_survivor(victim_statuses, victim_id)
+	_trigger_sacrifice_summon(victim_id)
 
 
 func _trigger_elegy_growth(victim_id: int) -> void:
 	var elegy_ids: Array[int] = []
 	for slime in slimes:
-		if int(slime["id"]) != victim_id and _status_level(slime, "挽歌") > 0:
+		if int(slime["id"]) != victim_id and _slime_can_trigger_status(slime, "挽歌") and _status_level(slime, "挽歌") > 0:
 			elegy_ids.append(int(slime["id"]))
 	for slime_id in elegy_ids:
 		var slime := _find_slime(slime_id)
@@ -2049,7 +2350,7 @@ func _trigger_elegy_growth(victim_id: int) -> void:
 func _copy_legacy_statuses_to_random_survivor(source_statuses: Dictionary, excluded_id: int = -1) -> bool:
 	var candidates: Array[int] = []
 	for slime in slimes:
-		if int(slime["id"]) == excluded_id or _status_level(slime, "硬化") > 0:
+		if int(slime["id"]) == excluded_id or _slime_can_trigger_status(slime, "硬化"):
 			continue
 		candidates.append(int(slime["id"]))
 	if candidates.is_empty():
@@ -2062,7 +2363,7 @@ func _copy_legacy_statuses_to_random_survivor(source_statuses: Dictionary, exclu
 
 
 func _grant_copied_statuses(receiver: Dictionary, source_statuses: Dictionary) -> int:
-	if receiver.is_empty() or _status_level(receiver, "硬化") > 0:
+	if receiver.is_empty() or _slime_can_trigger_status(receiver, "硬化"):
 		return 0
 	var receiver_statuses: Dictionary = receiver["statuses"]
 	var keys := source_statuses.keys()
@@ -2082,11 +2383,12 @@ func _grant_copied_statuses(receiver: Dictionary, source_statuses: Dictionary) -
 			receiver_statuses[status] = 1
 		else:
 			receiver_statuses[status] = int(receiver_statuses.get(status, 0)) + amount
-		if was_new and allergy > 0 and status != "过敏":
+		if was_new and allergy > 0 and status != "过敏" and _slime_can_trigger_status(receiver, "过敏"):
 			receiver["size"] = float(receiver["size"]) - float(allergy)
 		if was_new:
 			copied += 1
 			_publish_status_added(int(receiver["id"]), status, amount, true)
+		_trigger_fertile_core(receiver, status)
 	return copied
 
 
@@ -2094,17 +2396,17 @@ func _destroy_target_and_draw(target: Dictionary, draw_count: int = 1) -> void:
 	var destroyed_id := -1 if target.is_empty() else int(target["id"])
 	if not _destroy_slime(target):
 		return
-	var drawn := _draw_cards_to_hand(draw_count)
+	var drawn := _draw_cards_to_hand(draw_count, DRAW_SOURCE_CARD_EFFECT)
 	if drawn > 0:
 		_log("紧急避险消灭 #%d，并抽取 %d 张牌。" % [destroyed_id, drawn], "82b6e8")
 	else:
 		_log("紧急避险消灭 #%d，但牌库为空。" % destroyed_id, "93a8b8")
 
 
-func _draw_cards_to_hand(count: int) -> int:
+func _draw_cards_to_hand(count: int, source: String = DRAW_SOURCE_OTHER) -> int:
 	var drawn := 0
 	for index in range(count):
-		if _draw_card_to_hand():
+		if _draw_card_to_hand(source):
 			drawn += 1
 		else:
 			break
@@ -2150,6 +2452,7 @@ func _discard_remaining_hand(limit: int = -1) -> int:
 	for index in range(count):
 		hand.remove_at(0)
 	if count > 0:
+		_trigger_discard_statuses(count)
 		_log("弃置 %d 张剩余手牌：%s。" % [count, ", ".join(discarded_names)], "93a8b8")
 	return count
 
@@ -2204,7 +2507,7 @@ func _shear_target(target: Dictionary, loss_amount: float = 6.0, draw_count: int
 	if target.is_empty():
 		return
 	target["size"] = float(target["size"]) - loss_amount
-	_draw_cards_to_hand(draw_count)
+	_draw_cards_to_hand(draw_count, DRAW_SOURCE_CARD_EFFECT)
 
 
 func _terminal_swelling(target: Dictionary, growth_per_layer: float = 1.0) -> void:
@@ -2235,37 +2538,44 @@ func _trigger_all_statuses_once(target: Dictionary) -> void:
 	if statuses.is_empty():
 		_log("引爆需要目标携带状态。", "93a8b8")
 		return
+	if _status_effects_suppressed():
+		_log("冬眠生效：引爆未触发状态效果。", "82b6e8")
+		return
 	var photosynthesis := int(statuses.get("光合作用", 0))
-	if photosynthesis > 0:
-		_grow_slime(_find_slime(target_id), float(photosynthesis), false)
+	var photosynthesis_target := _find_slime(target_id)
+	if photosynthesis > 0 and _slime_can_trigger_status(photosynthesis_target, "光合作用"):
+		_grow_slime(photosynthesis_target, float(photosynthesis), false)
 	var sacrifice := int(statuses.get("牺牲", 0))
-	if sacrifice > 0:
+	var sacrifice_target := _find_slime(target_id)
+	if sacrifice > 0 and _slime_can_trigger_status(sacrifice_target, "牺牲"):
 		_grow_all(float(sacrifice))
 	var inspiration_target := _find_slime(target_id)
-	if int(statuses.get("灵感", 0)) > 0 and not inspiration_target.is_empty():
+	if int(statuses.get("灵感", 0)) > 0 and _slime_can_trigger_status(inspiration_target, "灵感"):
 		_apply_inspiration_status(inspiration_target)
-	if int(statuses.get("遗产", 0)) > 0:
+	var legacy_target := _find_slime(target_id)
+	if int(statuses.get("遗产", 0)) > 0 and _slime_can_trigger_status(legacy_target, "遗产"):
 		_copy_legacy_statuses_to_random_survivor(statuses, target_id)
 	var elegy_target := _find_slime(target_id)
-	if int(statuses.get("挽歌", 0)) > 0 and not elegy_target.is_empty():
+	if int(statuses.get("挽歌", 0)) > 0 and _slime_can_trigger_status(elegy_target, "挽歌"):
 		_grow_slime(elegy_target, float(statuses.get("挽歌", 0)))
 	var obesity := int(statuses.get("肥胖", 0))
-	if obesity > 0:
+	var obesity_target := _find_slime(target_id)
+	if obesity > 0 and _slime_can_trigger_status(obesity_target, "肥胖"):
 		_create_slime(float(obesity), {})
 	var stomach_target := _find_slime(target_id)
-	if int(statuses.get("胃袋", 0)) > 0 and not stomach_target.is_empty():
+	if int(statuses.get("胃袋", 0)) > 0 and _slime_can_trigger_status(stomach_target, "胃袋"):
 		_add_status(stomach_target, "肥胖", 1)
 	var cleanliness := int(statuses.get("洁净", 0))
 	var clean_target := _find_slime(target_id)
-	if cleanliness > 0 and not clean_target.is_empty() and clean_target["statuses"].size() < 3:
+	if cleanliness > 0 and _slime_can_trigger_status(clean_target, "洁净") and clean_target["statuses"].size() < 3:
 		_grow_slime(clean_target, float(cleanliness))
 	var corrosion := int(statuses.get("腐蚀", 0))
 	var parasite := int(statuses.get("寄生", 0))
 	var decay_target := _find_slime(target_id)
 	if not decay_target.is_empty():
-		if corrosion > 0:
+		if corrosion > 0 and _claim_status_cooldown(decay_target, "腐蚀"):
 			decay_target["size"] = float(decay_target["size"]) - float(corrosion)
-		if parasite > 0:
+		if parasite > 0 and _claim_status_cooldown(decay_target, "寄生"):
 			decay_target["size"] = float(decay_target["size"]) - float(parasite)
 			_create_slime(1.0, {})
 	_resolve_contagion([target_id])
@@ -2287,7 +2597,7 @@ func _dissect_target(target: Dictionary) -> void:
 		_log("解刨需要目标携带至少 1 种状态。", "93a8b8")
 		return
 	if _destroy_slime(target):
-		_draw_cards_to_hand(status_types)
+		_draw_cards_to_hand(status_types, DRAW_SOURCE_CARD_EFFECT)
 
 
 func _revenge_from_target(target: Dictionary) -> void:
@@ -2334,8 +2644,11 @@ func _convert_statuses_to_sacrifice(target: Dictionary) -> void:
 	if layers <= 0:
 		_log("异常转移需要目标携带状态。", "93a8b8")
 		return
+	var source_triggers_tempering := _slime_can_trigger_status(target, "淬炼")
+	var ritual_holder_ids := _status_holder_ids("净化仪式")
 	target["statuses"].clear()
-	target["statuses"]["牺牲"] = layers
+	_notify_status_layers_removed(target, layers, source_triggers_tempering, ritual_holder_ids)
+	_add_status(target, "牺牲", layers)
 
 
 func _destroy_slimes_by_size(max_size: float) -> int:
@@ -2384,21 +2697,24 @@ func _death_judgement() -> void:
 
 
 func _resolve_round_statuses() -> void:
+	var grew_before_end_statuses := slimes_grew_this_round
+	var created_before_end_statuses := slimes_created_this_round
 	var snapshot_ids := _slime_ids()
 	for slime_id in snapshot_ids:
 		var slime := _find_slime(slime_id)
 		if slime.is_empty():
 			continue
-		var corrosion := _status_level(slime, "腐蚀")
+		var corrosion := _status_level(slime, "腐蚀") if _claim_status_cooldown(slime, "腐蚀") else 0
 		if corrosion > 0:
 			slime["size"] = float(slime["size"]) - float(corrosion)
-		var parasite := _status_level(slime, "寄生")
+		var parasite := _status_level(slime, "寄生") if _claim_status_cooldown(slime, "寄生") else 0
 		if parasite > 0:
 			slime["size"] = float(slime["size"]) - float(parasite)
 			_create_slime(1.0, {})
 	_remove_dead_slimes()
 	_resolve_contagion(snapshot_ids)
 	_resolve_hunger(snapshot_ids)
+	_trigger_round_end_statuses(grew_before_end_statuses, created_before_end_statuses)
 
 
 func _resolve_contagion(snapshot_ids: Array) -> void:
@@ -2408,6 +2724,8 @@ func _resolve_contagion(snapshot_ids: Array) -> void:
 			continue
 		var transferable := _copyable_statuses_on(slime)
 		if transferable.is_empty() or slimes.size() < 2:
+			continue
+		if not _claim_status_cooldown(slime, "传染"):
 			continue
 		var other_ids: Array[int] = []
 		for other in slimes:
@@ -2425,7 +2743,7 @@ func _resolve_hunger(snapshot_ids: Array) -> void:
 		var slime := _find_slime(slime_id)
 		if slime.is_empty():
 			continue
-		var hunger := _status_level(slime, "饥饿")
+		var hunger := _status_level(slime, "饥饿") if _claim_status_cooldown(slime, "饥饿") else 0
 		for index in range(hunger):
 			var victim := _smallest_edible_slime(slime_id)
 			if victim.is_empty():
@@ -2439,9 +2757,9 @@ func _resolve_hunger(snapshot_ids: Array) -> void:
 func _add_status(slime: Dictionary, status: String, amount: int = 1) -> bool:
 	if slime.is_empty() or amount <= 0 or not _slime_exists(int(slime["id"])):
 		return false
-	if _status_level(slime, "硬化") > 0:
+	if _slime_can_trigger_status(slime, "硬化"):
 		return false
-	if _status_level(slime, "蒲公英") > 0 and HARMFUL_STATUSES.has(status):
+	if _slime_can_trigger_status(slime, "蒲公英") and HARMFUL_STATUSES.has(status):
 		_create_slime(1.0, {status: amount})
 		_log("蒲公英把 %s%d 分离到新的 size1 个体。" % [status, amount], "f4c95d")
 		return true
@@ -2452,10 +2770,13 @@ func _add_status(slime: Dictionary, status: String, amount: int = 1) -> bool:
 		statuses[status] = 1
 	else:
 		statuses[status] = int(statuses.get(status, 0)) + amount
-	if was_new and allergy > 0 and status != "过敏":
+	if was_new and allergy > 0 and status != "过敏" and _slime_can_trigger_status(slime, "过敏"):
 		slime["size"] = float(slime["size"]) - float(allergy)
 	if was_new:
 		_publish_status_added(int(slime["id"]), status, amount, true)
+	if status == "献祭图腾" and was_new:
+		_add_status(slime, "牺牲", 3)
+	_trigger_fertile_core(slime, status)
 	return true
 
 
@@ -2475,17 +2796,37 @@ func _remove_one_status(slime: Dictionary) -> bool:
 	var keys := statuses.keys()
 	keys.sort()
 	var status := str(keys[0])
+	var source_triggers_tempering := _slime_can_trigger_status(slime, "淬炼")
+	var ritual_holder_ids := _status_holder_ids("净化仪式")
 	statuses[status] = int(statuses[status]) - 1
 	if int(statuses[status]) <= 0:
 		statuses.erase(status)
+	_notify_status_layers_removed(slime, 1, source_triggers_tempering, ritual_holder_ids)
 	return true
 
 
 func _purify_all(create_per_layer: int = 1, created_size: float = 1.0) -> void:
 	var removed_layers := 0
+	var removed_events: Array = []
+	var ritual_holder_ids := _status_holder_ids("净化仪式")
 	for slime in slimes:
-		removed_layers += _status_layer_count(slime["statuses"])
+		var layers := _status_layer_count(slime["statuses"])
+		if layers <= 0:
+			continue
+		removed_layers += layers
+		removed_events.append({
+			"id": int(slime["id"]),
+			"layers": layers,
+			"tempering": _slime_can_trigger_status(slime, "淬炼"),
+		})
 		slime["statuses"].clear()
+	for event in removed_events:
+		_notify_status_layers_removed(
+			_find_slime(int(event["id"])),
+			int(event["layers"]),
+			bool(event["tempering"]),
+			ritual_holder_ids
+		)
 	for index in range(removed_layers * maxi(create_per_layer, 0)):
 		if slimes.size() >= MAX_SLIMES:
 			break
@@ -2524,13 +2865,17 @@ func _graft_from_target(source: Dictionary) -> void:
 		_log("嫁接没有可转移的状态。", "93a8b8")
 		return
 	var receiver := _largest_other_slime(int(source["id"]))
-	if receiver.is_empty() or _status_level(receiver, "硬化") > 0:
+	if receiver.is_empty() or _slime_can_trigger_status(receiver, "硬化"):
 		_log("嫁接没有可携带状态的其他个体。", "ee6b6e")
 		return
 	var statuses := _copy_statuses(source["statuses"])
+	var layers := _status_layer_count(statuses)
+	var source_triggers_tempering := _slime_can_trigger_status(source, "淬炼")
+	var ritual_holder_ids := _status_holder_ids("净化仪式")
 	for status in statuses.keys():
 		_add_status(receiver, str(status), int(statuses[status]))
 	source["statuses"].clear()
+	_notify_status_layers_removed(source, layers, source_triggers_tempering, ritual_holder_ids)
 
 
 func _flatten_sizes() -> void:
@@ -2584,265 +2929,87 @@ func _check_end_condition() -> void:
 
 
 func _complete_battle() -> void:
-	var battle_number := current_battle_index + 1
-	_log("第 %d 关胜利：总体积突破瓶压上限。" % battle_number, "f4c95d")
-	gold += GOLD_PER_BATTLE
-	_log("获得金币：+%d（当前 %d）。" % [GOLD_PER_BATTLE, gold], "f4c95d")
-	if current_battle_index >= GameData.battle_count() - 1:
-		game_over = true
-		result_label.text = "全部关卡完成！瓶子破裂。"
-		result_label.add_theme_color_override("font_color", COLOR_YELLOW)
-		return
-	noncombat_events_remaining = NONCOMBAT_EVENTS_AFTER_BATTLE
-	_start_noncombat_event(battle_number)
+	RewardSystem.complete_battle(self)
 
 
 func _start_noncombat_event(battle_number: int) -> void:
-	awaiting_reward = true
-	reward_stage = REWARD_STAGE_TYPE
-	reward_context_battle_number = battle_number
-	var event_index := NONCOMBAT_EVENTS_AFTER_BATTLE - noncombat_events_remaining + 1
-	reward_context_event_group = _reward_event_group_for_index(event_index)
-	reward_context_tag = ""
-	reward_choices = _generate_reward_type_choices()
-	result_label.text = "第 %d 关胜利！选择非战斗事件 %d/%d。" % [
-		battle_number,
-		event_index,
-		NONCOMBAT_EVENTS_AFTER_BATTLE,
-	]
-	result_label.add_theme_color_override("font_color", COLOR_YELLOW)
-	_log("生成%s非战斗事件 %d/%d 三选一：%s。" % [
-		_reward_event_group_name(),
-		event_index,
-		NONCOMBAT_EVENTS_AFTER_BATTLE,
-		_reward_choice_names(reward_choices),
-	], "f4c95d")
+	RewardSystem.start_noncombat_event(self, battle_number)
 
 
 func _generate_reward_type_choices() -> Array:
-	var choices: Array = []
-	var pattern := _roll_reward_event_pattern()
-	for raw_kind in pattern:
-		var choice := _make_reward_event_choice(str(raw_kind), choices)
-		if not choice.is_empty():
-			choices.append(choice)
-	while choices.size() < 3:
-		var appended := false
-		for fallback_kind in _reward_event_fallback_kinds():
-			var choice := _make_reward_event_choice(str(fallback_kind), choices)
-			if choice.is_empty():
-				continue
-			choices.append(choice)
-			appended = true
-			break
-		if not appended:
-			break
-	return choices
+	return RewardSystem.generate_reward_type_choices(self)
 
 
 func _reward_event_group_for_index(event_index: int) -> int:
-	return REWARD_EVENT_GROUP_FIRST if event_index <= 1 else REWARD_EVENT_GROUP_SECOND
+	return RewardSystem.reward_event_group_for_index(self, event_index)
 
 
 func _reward_event_group_name(group: int = -1) -> String:
-	if group < 0:
-		group = reward_context_event_group
-	match group:
-		REWARD_EVENT_GROUP_FIRST:
-			return "第一组"
-		REWARD_EVENT_GROUP_SECOND:
-			return "第二组"
-	return "未分组"
+	return RewardSystem.reward_event_group_name(self, group)
 
 
 func _roll_reward_event_pattern() -> Array:
-	var patterns := REWARD_FIRST_EVENT_PATTERNS if reward_context_event_group == REWARD_EVENT_GROUP_FIRST else REWARD_SECOND_EVENT_PATTERNS
-	if patterns.is_empty():
-		return []
-	return patterns[rng.randi_range(0, patterns.size() - 1)].duplicate()
+	return RewardSystem.roll_reward_event_pattern(self)
 
 
 func _reward_event_fallback_kinds() -> Array:
-	if reward_context_event_group == REWARD_EVENT_GROUP_FIRST:
-		return [REWARD_STAGE_GAIN, REWARD_KIND_GOLD, REWARD_STAGE_SHOP]
-	return [REWARD_STAGE_SHOP, REWARD_KIND_GOLD, REWARD_KIND_RANDOM_EVENT, REWARD_STAGE_UPGRADE, REWARD_STAGE_REMOVE, REWARD_STAGE_SLIME_UPGRADE, REWARD_STAGE_GAIN]
+	return RewardSystem.reward_event_fallback_kinds(self)
 
 
 func _resolvable_random_event_kinds() -> Array:
-	var result: Array = []
-	for kind in REWARD_RANDOM_EVENT_KINDS:
-		if _reward_event_can_resolve(str(kind), ""):
-			result.append(str(kind))
-	return result
+	return RewardSystem.resolvable_random_event_kinds(self)
 
 
 func _roll_random_event_choice() -> Dictionary:
-	var kinds := _resolvable_random_event_kinds()
-	while not kinds.is_empty():
-		var kind_index := rng.randi_range(0, kinds.size() - 1)
-		var kind := str(kinds[kind_index])
-		kinds.remove_at(kind_index)
-		var choice := _make_reward_event_choice(kind, [])
-		if not choice.is_empty():
-			return choice
-	return {}
+	return RewardSystem.roll_random_event_choice(self)
 
 
 func _make_reward_event_choice(kind: String, existing_choices: Array) -> Dictionary:
-	if not _reward_event_can_resolve(kind, ""):
-		return {}
-	var tag := _roll_reward_tag_for_kind(kind, existing_choices)
-	if tag == "" and _reward_event_uses_tag(kind):
-		if _reward_event_choice_exists(existing_choices, kind, ""):
-			return {}
-	return {
-		"kind": kind,
-		"name": _reward_event_name(kind, tag),
-		"description": _reward_event_description(kind, tag),
-		"tooltip": _reward_event_tooltip(kind, tag),
-		"tag": tag,
-	}
+	return RewardSystem.make_reward_event_choice(self, kind, existing_choices)
 
 
 func _reward_event_uses_tag(kind: String) -> bool:
-	return kind == REWARD_STAGE_GAIN or kind == REWARD_STAGE_UPGRADE or kind == REWARD_STAGE_SHOP
+	return RewardSystem.reward_event_uses_tag(self, kind)
 
 
 func _roll_reward_tag_for_kind(kind: String, existing_choices: Array) -> String:
-	if not _reward_event_uses_tag(kind):
-		return ""
-	var tags := _available_reward_tags_for_kind(kind)
-	while not tags.is_empty():
-		var tag_index := rng.randi_range(0, tags.size() - 1)
-		var tag := str(tags[tag_index])
-		tags.remove_at(tag_index)
-		if not _reward_event_choice_exists(existing_choices, kind, tag):
-			return tag
-	return ""
+	return RewardSystem.roll_reward_tag_for_kind(self, kind, existing_choices)
 
 
 func _available_reward_tags_for_kind(kind: String) -> Array:
-	var tags: Array = []
-	for tag in REWARD_TAG_POOL:
-		if _reward_event_can_resolve(kind, str(tag)):
-			tags.append(str(tag))
-	return tags
+	return RewardSystem.available_reward_tags_for_kind(self, kind)
 
 
 func _reward_event_can_resolve(kind: String, tag: String) -> bool:
-	match kind:
-		REWARD_STAGE_GAIN:
-			var minimum := 3 if tag != "" else 1
-			return _candidate_reward_card_names("", tag, []).size() >= minimum
-		REWARD_STAGE_UPGRADE:
-			return not _upgrade_candidates(tag).is_empty()
-		REWARD_STAGE_REMOVE:
-			return not run_deck.is_empty()
-		REWARD_STAGE_SHOP:
-			var minimum := SHOP_CARD_SLOTS if tag != "" else 1
-			return _candidate_reward_card_names("", tag, []).size() >= minimum
-		REWARD_KIND_RANDOM_EVENT:
-			return not _resolvable_random_event_kinds().is_empty()
-		REWARD_KIND_GOLD, REWARD_STAGE_SLIME_UPGRADE:
-			return true
-	return false
+	return RewardSystem.reward_event_can_resolve(self, kind, tag)
 
 
 func _reward_event_choice_exists(choices: Array, kind: String, tag: String) -> bool:
-	for choice in choices:
-		if typeof(choice) != TYPE_DICTIONARY:
-			continue
-		if str(choice.get("kind", "")) == kind and str(choice.get("tag", "")) == tag:
-			return true
-	return false
+	return RewardSystem.reward_event_choice_exists(self, choices, kind, tag)
 
 
 func _reward_event_name(kind: String, tag: String) -> String:
-	var prefix := "%s" % tag if tag != "" else ""
-	match kind:
-		REWARD_STAGE_GAIN:
-			return "%s卡牌包" % prefix
-		REWARD_STAGE_UPGRADE:
-			return "%s升级包" % prefix
-		REWARD_STAGE_REMOVE:
-			return "删牌"
-		REWARD_STAGE_SHOP:
-			return "%s商店" % prefix
-		REWARD_KIND_GOLD:
-			return "获得金币"
-		REWARD_KIND_RANDOM_EVENT:
-			return "随机事件"
-		REWARD_STAGE_SLIME_UPGRADE:
-			return "初始史莱姆升级"
-	return "未知事件"
+	return RewardSystem.reward_event_name(self, kind, tag)
 
 
 func _reward_event_description(kind: String, tag: String) -> String:
-	var tag_text := "带有【%s】tag 的" % tag if tag != "" else ""
-	match kind:
-		REWARD_STAGE_GAIN:
-			return "从%s卡牌中生成 3 张，选择 1 张加入卡组。" % tag_text
-		REWARD_STAGE_UPGRADE:
-			return "从当前卡组%s可改数字的牌中随机展示 3 张，选择一个数字 +1 或 -1。" % tag_text
-		REWARD_STAGE_REMOVE:
-			return "从当前卡组中任意移除 1 张牌。"
-		REWARD_STAGE_SHOP:
-			return "进入%s商店：货架卡牌按 tag 过滤，可购买、刷新或付费删卡。" % tag_text
-		REWARD_KIND_GOLD:
-			return "立即获得 %d 金币，然后继续时间线。" % GOLD_PER_EVENT
-		REWARD_KIND_RANDOM_EVENT:
-			return "进入后从商店、升级包、删牌、金币、初始史莱姆升级中确定 1 项。"
-		REWARD_STAGE_SLIME_UPGRADE:
-			return "强化之后每场战斗的初始史莱姆。"
-	return ""
+	return RewardSystem.reward_event_description(self, kind, tag)
 
 
 func _reward_event_tooltip(kind: String, tag: String) -> String:
-	if tag == "":
-		return _reward_event_description(kind, tag)
-	return "%s\n过滤 tag：%s" % [_reward_event_description(kind, tag), tag]
+	return RewardSystem.reward_event_tooltip(self, kind, tag)
 
 
 func _generate_card_reward_choices(battle_number: int, tag: String = "") -> Array:
-	var choices: Array = []
-	var attempts := 0
-	while choices.size() < 3 and attempts < 120:
-		attempts += 1
-		var rarity := GameData.roll_reward_rarity(battle_number, rng)
-		var card_name := _random_reward_card(rarity, choices, tag)
-		if card_name == "":
-			card_name = _random_reward_card("", choices, tag)
-		if card_name == "" and tag != "":
-			card_name = _random_reward_card("", choices, "")
-		if card_name != "":
-			choices.append({
-				"kind": REWARD_STAGE_GAIN,
-				"card_name": card_name,
-				"tag": tag,
-			})
-	return choices
+	return RewardSystem.generate_card_reward_choices(self, battle_number, tag)
 
 
 func _random_reward_card(rarity: String, excluded: Array, tag: String = "") -> String:
-	var pool := _candidate_reward_card_names(rarity, tag, excluded)
-	if pool.is_empty():
-		return ""
-	return str(pool[rng.randi_range(0, pool.size() - 1)])
+	return RewardSystem.random_reward_card(self, rarity, excluded, tag)
 
 
 func _candidate_reward_card_names(rarity: String, tag: String, excluded: Array) -> Array:
-	var pool: Array = []
-	for card_name in GameData.player_deck():
-		if _reward_choices_have_card(excluded, str(card_name)):
-			continue
-		if not card_defs.has(card_name):
-			continue
-		if rarity != "" and str(card_defs[card_name].get("rarity", "")) != rarity:
-			continue
-		if tag != "" and not _card_has_tag(str(card_name), tag):
-			continue
-		pool.append(card_name)
-	return pool
+	return RewardSystem.candidate_reward_card_names(self, rarity, tag, excluded)
 
 
 func _card_has_tag(card_name: String, tag: String) -> bool:
@@ -2855,427 +3022,91 @@ func _card_has_tag(card_name: String, tag: String) -> bool:
 
 
 func _reward_choices_have_card(choices: Array, card_name: String) -> bool:
-	for choice in choices:
-		if typeof(choice) == TYPE_DICTIONARY and str(choice.get("card_name", "")) == card_name:
-			return true
-		if str(choice) == card_name:
-			return true
-	return false
+	return RewardSystem.reward_choices_have_card(self, choices, card_name)
 
 
 func _generate_upgrade_reward_choices(tag: String = "") -> Array:
-	var candidates := _upgrade_candidates(tag)
-	var choices: Array = []
-	while choices.size() < 3 and not candidates.is_empty():
-		var candidate_index := rng.randi_range(0, candidates.size() - 1)
-		choices.append(candidates[candidate_index])
-		candidates.remove_at(candidate_index)
-	return choices
+	return RewardSystem.generate_upgrade_reward_choices(self, tag)
 
 
 func _upgrade_candidates(tag: String = "") -> Array:
-	var candidates: Array = []
-	for deck_index in range(run_deck.size()):
-		var card_name := str(run_deck[deck_index])
-		if not card_defs.has(card_name):
-			continue
-		if tag != "" and not _card_has_tag(card_name, tag):
-			continue
-		var numbers := _upgrade_number_options(card_defs[card_name])
-		if numbers.is_empty():
-			continue
-		candidates.append({
-			"kind": REWARD_STAGE_UPGRADE,
-			"card_name": card_name,
-			"deck_index": deck_index,
-			"numbers": numbers,
-			"tag": tag,
-		})
-	return candidates
+	return RewardSystem.upgrade_candidates(self, tag)
 
 
 func _generate_remove_reward_choices() -> Array:
-	var choices: Array = []
-	var counts := _card_counts_for_names(run_deck)
-	for card_name in _ordered_counted_card_names(counts):
-		choices.append({
-			"kind": REWARD_STAGE_REMOVE,
-			"card_name": card_name,
-			"count": int(counts[card_name]),
-		})
-	return choices
+	return RewardSystem.generate_remove_reward_choices(self)
 
 
 func _generate_slime_upgrade_choices() -> Array:
-	var choices: Array = [
-		{
-			"kind": REWARD_STAGE_SLIME_UPGRADE,
-			"upgrade_kind": "size",
-			"name": "初始体积 +2",
-			"description": "之后每场战斗的初始史莱姆 size +2。",
-			"amount": 2.0,
-		}
-	]
-	var statuses := SLIME_UPGRADE_STATUS_OPTIONS.duplicate()
-	while choices.size() < 3 and not statuses.is_empty():
-		var status_index := rng.randi_range(0, statuses.size() - 1)
-		var status := str(statuses[status_index])
-		statuses.remove_at(status_index)
-		choices.append({
-			"kind": REWARD_STAGE_SLIME_UPGRADE,
-			"upgrade_kind": "status",
-			"name": "初始%s +1" % status,
-			"description": "之后每场战斗的初始史莱姆获得 %s1。" % status,
-			"status": status,
-			"amount": 1,
-		})
-	return choices
+	return RewardSystem.generate_slime_upgrade_choices(self)
 
 
 func _generate_shop_reward_choices(battle_number: int, tag: String = "") -> Array:
-	var choices: Array = []
-	var attempts := 0
-	while choices.size() < SHOP_CARD_SLOTS and attempts < 180:
-		attempts += 1
-		var rarity := GameData.roll_reward_rarity(battle_number, rng)
-		var card_name := _random_reward_card(rarity, choices, tag)
-		if card_name == "":
-			card_name = _random_reward_card("", choices, tag)
-		if card_name == "" and tag != "":
-			card_name = _random_reward_card("", choices, "")
-		if card_name == "" or not card_defs.has(card_name):
-			continue
-		var card: Dictionary = card_defs[card_name]
-		choices.append({
-			"kind": REWARD_KIND_SHOP_CARD,
-			"card_name": card_name,
-			"price": _shop_card_price(card),
-			"sold": false,
-			"tag": tag,
-		})
-	choices.append({
-		"kind": REWARD_KIND_SHOP_REMOVE,
-		"name": "删卡服务",
-		"price": _shop_remove_price(),
-		"description": "从当前卡组中选择任意 1 张移除；每次购买后本局价格提高 %d。" % SHOP_REMOVE_INCREMENT,
-		"tooltip": "当前删卡价格：%d 金币。" % _shop_remove_price(),
-	})
-	choices.append({
-		"kind": REWARD_KIND_SHOP_REFRESH,
-		"name": "刷新商品",
-		"price": _shop_refresh_price(),
-		"description": "重新生成 5 个卡牌栏位；同一商店内每次刷新更贵。",
-		"tooltip": "当前刷新价格：%d 金币。" % _shop_refresh_price(),
-	})
-	choices.append({
-		"kind": REWARD_KIND_SHOP_LEAVE,
-		"name": "离开商店",
-		"price": 0,
-		"description": "结束本次商店事件，继续时间线。",
-		"tooltip": "离开商店后不能再返回本次商品列表。",
-	})
-	return choices
+	return RewardSystem.generate_shop_reward_choices(self, battle_number, tag)
 
 
 func _generate_shop_remove_choices() -> Array:
-	var choices: Array = []
-	var counts := _card_counts_for_names(run_deck)
-	var price := _shop_remove_price()
-	for card_name in _ordered_counted_card_names(counts):
-		choices.append({
-			"kind": REWARD_KIND_SHOP_REMOVE_CARD,
-			"card_name": card_name,
-			"count": int(counts[card_name]),
-			"price": price,
-		})
-	return choices
+	return RewardSystem.generate_shop_remove_choices(self)
 
 
 func _shop_card_price(card: Dictionary) -> int:
-	var rarity := str(card.get("rarity", "普通"))
-	return int(SHOP_CARD_PRICES.get(rarity, SHOP_CARD_PRICES["普通"]))
+	return RewardSystem.shop_card_price(self, card)
 
 
 func _shop_remove_price() -> int:
-	return SHOP_REMOVE_BASE_PRICE + shop_remove_count * SHOP_REMOVE_INCREMENT
+	return RewardSystem.shop_remove_price(self)
 
 
 func _shop_refresh_price() -> int:
-	return SHOP_REFRESH_BASE_PRICE + shop_refresh_count * SHOP_REFRESH_INCREMENT
+	return RewardSystem.shop_refresh_price(self)
 
 
 func _choose_reward(index: int, number_index: int = -1, delta: int = 1) -> bool:
-	if not awaiting_reward:
-		return false
-	if index < 0 or index >= reward_choices.size():
-		return false
-	match reward_stage:
-		REWARD_STAGE_TYPE:
-			return _choose_reward_type(index)
-		REWARD_STAGE_GAIN:
-			return _choose_card_reward(index)
-		REWARD_STAGE_UPGRADE:
-			return _choose_upgrade_reward(index, number_index, delta)
-		REWARD_STAGE_REMOVE:
-			return _choose_remove_reward(index)
-		REWARD_STAGE_SHOP:
-			return _choose_shop_reward(index)
-		REWARD_STAGE_SHOP_REMOVE:
-			return _choose_shop_remove_reward(index)
-		REWARD_STAGE_SLIME_UPGRADE:
-			return _choose_slime_upgrade_reward(index)
-	return false
+	return RewardSystem.choose_reward(self, index, number_index, delta)
 
 
 func _choose_reward_type(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	var kind := str(choice.get("kind", ""))
-	if kind == REWARD_KIND_RANDOM_EVENT:
-		var random_choice := _roll_random_event_choice()
-		if random_choice.is_empty():
-			_log("随机事件没有可用结果。", "ee6b6e")
-			return false
-		choice = random_choice
-		kind = str(choice.get("kind", ""))
-		_log("随机事件确定为：%s。" % str(choice.get("name", _reward_event_name(kind, str(choice.get("tag", ""))))), "f4c95d")
-	reward_context_tag = str(choice.get("tag", ""))
-	match kind:
-		REWARD_STAGE_GAIN:
-			reward_stage = REWARD_STAGE_GAIN
-			reward_choices = _generate_card_reward_choices(reward_context_battle_number, reward_context_tag)
-			_log("选择非战斗事件：%s。生成候选：%s。" % [str(choice.get("name", "卡牌包")), _reward_choice_names(reward_choices)], "69d39b")
-		REWARD_STAGE_UPGRADE:
-			reward_stage = REWARD_STAGE_UPGRADE
-			reward_choices = _generate_upgrade_reward_choices(reward_context_tag)
-			if reward_choices.is_empty():
-				reward_stage = REWARD_STAGE_TYPE
-				reward_choices = _generate_reward_type_choices()
-				_log("当前卡组没有可升级的数字。", "ee6b6e")
-				_refresh_all()
-				return false
-			_log("选择非战斗事件：%s。生成候选：%s。" % [str(choice.get("name", "升级包")), _reward_choice_names(reward_choices)], "69d39b")
-		REWARD_STAGE_REMOVE:
-			reward_stage = REWARD_STAGE_REMOVE
-			reward_choices = _generate_remove_reward_choices()
-			if reward_choices.is_empty():
-				reward_stage = REWARD_STAGE_TYPE
-				reward_choices = _generate_reward_type_choices()
-				_log("当前卡组为空，无法删卡。", "ee6b6e")
-				_refresh_all()
-				return false
-			_log("选择非战斗事件：删牌。", "69d39b")
-		REWARD_STAGE_SHOP:
-			reward_stage = REWARD_STAGE_SHOP
-			shop_refresh_count = 0
-			reward_choices = _generate_shop_reward_choices(reward_context_battle_number, reward_context_tag)
-			shop_choices = reward_choices.duplicate(true)
-			_log("选择非战斗事件：%s。生成商品：%s。" % [str(choice.get("name", "商店")), _reward_choice_names(reward_choices)], "69d39b")
-		REWARD_KIND_GOLD:
-			gold += GOLD_PER_EVENT
-			_log("非战斗事件：获得金币 +%d（当前 %d）。" % [GOLD_PER_EVENT, gold], "f4c95d")
-			_advance_after_reward()
-			return true
-		REWARD_STAGE_SLIME_UPGRADE:
-			reward_stage = REWARD_STAGE_SLIME_UPGRADE
-			reward_choices = _generate_slime_upgrade_choices()
-			_log("选择非战斗事件：初始史莱姆升级。", "69d39b")
-		_:
-			return false
-	_refresh_all()
-	return true
+	return RewardSystem.choose_reward_type(self, index)
 
 
 func _choose_card_reward(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	var card_name := str(choice.get("card_name", ""))
-	if card_name == "" or not card_defs.has(card_name):
-		return false
-	run_deck.append(card_name)
-	_log("获得卡牌：%s 加入卡组。当前卡组 %d 张。" % [card_name, run_deck.size()], "69d39b")
-	_advance_after_reward()
-	return true
+	return RewardSystem.choose_card_reward(self, index)
 
 
 func _choose_upgrade_reward(index: int, number_index: int = -1, delta: int = 1) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	var card_name := str(choice.get("card_name", ""))
-	var deck_index := int(choice.get("deck_index", -1))
-	if card_name == "" or not card_defs.has(card_name):
-		return false
-	if deck_index < 0 or deck_index >= run_deck.size() or str(run_deck[deck_index]) != card_name:
-		deck_index = run_deck.find(card_name)
-	if deck_index < 0:
-		return false
-	var numbers: Array = choice.get("numbers", _upgrade_number_options(card_defs[card_name]))
-	if number_index < 0:
-		if numbers.is_empty():
-			return false
-		number_index = int(numbers[0].get("index", -1))
-	if not _upgrade_number_index_is_available(numbers, number_index):
-		return false
-	delta = 1 if delta >= 0 else -1
-	if not _can_adjust_card_number(card_defs[card_name], number_index, delta):
-		return false
-	var upgraded_name := _create_upgraded_card_variant(card_name, number_index, delta)
-	run_deck[deck_index] = upgraded_name
-	var sign := "+%d" % delta if delta > 0 else str(delta)
-	_log("升级卡牌：%s -> %s（数字%d %s）。" % [card_name, upgraded_name, number_index + 1, sign], "69d39b")
-	_advance_after_reward()
-	return true
+	return RewardSystem.choose_upgrade_reward(self, index, number_index, delta)
 
 
 func _choose_remove_reward(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	var card_name := str(choice.get("card_name", ""))
-	var deck_index := run_deck.find(card_name)
-	if deck_index < 0:
-		return false
-	run_deck.remove_at(deck_index)
-	_log("删卡：移除 %s。当前卡组 %d 张。" % [card_name, run_deck.size()], "69d39b")
-	_advance_after_reward()
-	return true
+	return RewardSystem.choose_remove_reward(self, index)
 
 
 func _choose_slime_upgrade_reward(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	match str(choice.get("upgrade_kind", "")):
-		"size":
-			var amount := float(choice.get("amount", 0.0))
-			starting_slime_size_bonus += amount
-			_log("初始史莱姆升级：之后每场战斗初始体积 +%s（累计 +%s）。" % [
-				_format_size(amount),
-				_format_size(starting_slime_size_bonus),
-			], "69d39b")
-		"status":
-			var status := str(choice.get("status", ""))
-			var amount := int(choice.get("amount", 1))
-			if status == "" or amount <= 0:
-				return false
-			starting_slime_statuses[status] = int(starting_slime_statuses.get(status, 0)) + amount
-			_log("初始史莱姆升级：之后每场战斗初始获得 %s%d。" % [
-				status,
-				int(starting_slime_statuses[status]),
-			], "69d39b")
-		_:
-			return false
-	_advance_after_reward()
-	return true
+	return RewardSystem.choose_slime_upgrade_reward(self, index)
 
 
 func _choose_shop_reward(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	match str(choice.get("kind", "")):
-		REWARD_KIND_SHOP_CARD:
-			return _buy_shop_card(index, choice)
-		REWARD_KIND_SHOP_REMOVE:
-			if run_deck.is_empty():
-				_log("当前卡组为空，无法删卡。", "ee6b6e")
-				return false
-			shop_choices = reward_choices.duplicate(true)
-			reward_stage = REWARD_STAGE_SHOP_REMOVE
-			reward_choices = _generate_shop_remove_choices()
-			_log("进入商店删卡：价格 %d 金币。" % _shop_remove_price(), "69d39b")
-			_refresh_all()
-			return true
-		REWARD_KIND_SHOP_REFRESH:
-			return _refresh_shop_inventory(choice)
-		REWARD_KIND_SHOP_LEAVE:
-			_log("离开商店：剩余金币 %d，当前卡组 %d 张。" % [gold, run_deck.size()], "93a8b8")
-			_advance_after_reward()
-			return true
-	return false
+	return RewardSystem.choose_shop_reward(self, index)
 
 
 func _buy_shop_card(index: int, choice: Dictionary) -> bool:
-	var card_name := str(choice.get("card_name", ""))
-	if card_name == "" or not card_defs.has(card_name):
-		return false
-	if bool(choice.get("sold", false)):
-		return false
-	var price := int(choice.get("price", _shop_card_price(card_defs[card_name])))
-	if gold < price:
-		_log("金币不足：购买 %s 需要 %d，当前 %d。" % [card_name, price, gold], "ee6b6e")
-		return false
-	gold -= price
-	run_deck.append(card_name)
-	choice["sold"] = true
-	reward_choices[index] = choice
-	shop_choices = reward_choices.duplicate(true)
-	_log("商店购买：%s 花费 %d 金币。剩余 %d，当前卡组 %d 张。" % [card_name, price, gold, run_deck.size()], "69d39b")
-	_refresh_all()
-	return true
+	return RewardSystem.buy_shop_card(self, index, choice)
 
 
 func _refresh_shop_inventory(choice: Dictionary) -> bool:
-	var price := int(choice.get("price", _shop_refresh_price()))
-	if gold < price:
-		_log("金币不足：刷新商品需要 %d，当前 %d。" % [price, gold], "ee6b6e")
-		return false
-	gold -= price
-	shop_refresh_count += 1
-	reward_choices = _generate_shop_reward_choices(reward_context_battle_number, reward_context_tag)
-	shop_choices = reward_choices.duplicate(true)
-	_log("商店刷新：花费 %d 金币。剩余 %d。" % [price, gold], "69d39b")
-	_refresh_all()
-	return true
+	return RewardSystem.refresh_shop_inventory(self, choice)
 
 
 func _choose_shop_remove_reward(index: int) -> bool:
-	var choice: Dictionary = reward_choices[index]
-	var card_name := str(choice.get("card_name", ""))
-	var deck_index := run_deck.find(card_name)
-	if deck_index < 0:
-		return false
-	var price := int(choice.get("price", _shop_remove_price()))
-	if gold < price:
-		_log("金币不足：删卡需要 %d，当前 %d。" % [price, gold], "ee6b6e")
-		return false
-	gold -= price
-	shop_remove_count += 1
-	run_deck.remove_at(deck_index)
-	_log("商店删卡：移除 %s，花费 %d 金币。剩余 %d，当前卡组 %d 张。" % [card_name, price, gold, run_deck.size()], "69d39b")
-	reward_stage = REWARD_STAGE_SHOP
-	reward_choices = _refresh_shop_service_prices(shop_choices.duplicate(true))
-	shop_choices = reward_choices.duplicate(true)
-	_refresh_all()
-	return true
+	return RewardSystem.choose_shop_remove_reward(self, index)
 
 
 func _refresh_shop_service_prices(choices: Array) -> Array:
-	for index in range(choices.size()):
-		if typeof(choices[index]) != TYPE_DICTIONARY:
-			continue
-		var choice: Dictionary = choices[index]
-		match str(choice.get("kind", "")):
-			REWARD_KIND_SHOP_REMOVE:
-				choice["price"] = _shop_remove_price()
-				choice["tooltip"] = "当前删卡价格：%d 金币。" % _shop_remove_price()
-			REWARD_KIND_SHOP_REFRESH:
-				choice["price"] = _shop_refresh_price()
-				choice["tooltip"] = "当前刷新价格：%d 金币。" % _shop_refresh_price()
-		choices[index] = choice
-	return choices
+	return RewardSystem.refresh_shop_service_prices(self, choices)
 
 
 func _return_to_reward_type_choices() -> void:
-	if not awaiting_reward or reward_stage == REWARD_STAGE_TYPE:
-		return
-	if reward_stage == REWARD_STAGE_SHOP:
-		_log("离开商店：剩余金币 %d，当前卡组 %d 张。" % [gold, run_deck.size()], "93a8b8")
-		_advance_after_reward()
-		return
-	if reward_stage == REWARD_STAGE_SHOP_REMOVE:
-		reward_stage = REWARD_STAGE_SHOP
-		reward_choices = _refresh_shop_service_prices(shop_choices.duplicate(true))
-		shop_choices = reward_choices.duplicate(true)
-		result_label.text = "第 %d 关胜利！商店。" % reward_context_battle_number
-		_refresh_all()
-		return
-	reward_stage = REWARD_STAGE_TYPE
-	reward_context_tag = ""
-	reward_choices = _generate_reward_type_choices()
-	result_label.text = "第 %d 关胜利！选择非战斗事件。" % reward_context_battle_number
-	_refresh_all()
+	RewardSystem.return_to_reward_type_choices(self)
 
 
 func _on_skip_reward_button_pressed() -> void:
@@ -3283,52 +3114,15 @@ func _on_skip_reward_button_pressed() -> void:
 
 
 func _skip_reward() -> bool:
-	if not awaiting_reward:
-		return false
-	_log("跳过%s：当前卡组 %d 张。" % [_reward_skip_stage_name(), run_deck.size()], "93a8b8")
-	_advance_after_reward()
-	return true
+	return RewardSystem.skip_reward(self)
 
 
 func _reward_skip_stage_name() -> String:
-	match reward_stage:
-		REWARD_STAGE_GAIN:
-			return _reward_stage_title("卡牌包")
-		REWARD_STAGE_UPGRADE:
-			return _reward_stage_title("升级包")
-		REWARD_STAGE_REMOVE:
-			return "删卡"
-		REWARD_STAGE_SHOP:
-			return _reward_stage_title("商店")
-		REWARD_STAGE_SHOP_REMOVE:
-			return "商店删卡"
-		REWARD_STAGE_SLIME_UPGRADE:
-			return "初始史莱姆升级"
-	return "非战斗事件"
+	return RewardSystem.reward_skip_stage_name(self)
 
 
 func _advance_after_reward() -> void:
-	var battle_number := reward_context_battle_number
-	noncombat_events_remaining = maxi(noncombat_events_remaining - 1, 0)
-	if noncombat_events_remaining > 0:
-		reward_stage = REWARD_STAGE_TYPE
-		reward_context_tag = ""
-		shop_refresh_count = 0
-		shop_choices.clear()
-		_start_noncombat_event(battle_number)
-		_refresh_all()
-		return
-	awaiting_reward = false
-	reward_stage = REWARD_STAGE_TYPE
-	reward_context_battle_number = 0
-	reward_context_event_group = REWARD_EVENT_GROUP_NONE
-	reward_context_tag = ""
-	reward_choices.clear()
-	shop_refresh_count = 0
-	shop_choices.clear()
-	current_battle_index += 1
-	_start_current_battle(false)
-
+	RewardSystem.advance_after_reward(self)
 
 func _resolve_selected_target() -> Dictionary:
 	var target := _find_slime(selected_slime_id)
@@ -3393,7 +3187,7 @@ func _largest_other_slime(excluded_id: int) -> Dictionary:
 func _smallest_edible_slime(excluded_id: int) -> Dictionary:
 	var result := {}
 	for slime in slimes:
-		if int(slime["id"]) == excluded_id or _status_level(slime, "硬化") > 0:
+		if int(slime["id"]) == excluded_id or _slime_can_trigger_status(slime, "硬化"):
 			continue
 		if result.is_empty() or float(slime["size"]) < float(result["size"]):
 			result = slime
@@ -3550,6 +3344,8 @@ func _complete_selected_reward_for_self_test(index: int = 0) -> bool:
 	match reward_stage:
 		REWARD_STAGE_TYPE:
 			return true
+		REWARD_STAGE_RANDOM_EVENT:
+			return _complete_selected_reward_for_self_test(0)
 		REWARD_STAGE_GAIN, REWARD_STAGE_UPGRADE:
 			return _skip_reward()
 		REWARD_STAGE_REMOVE:
@@ -3566,6 +3362,9 @@ func _complete_selected_reward_for_self_test(index: int = 0) -> bool:
 
 func _reward_stage_text() -> String:
 	match reward_stage:
+		REWARD_STAGE_RANDOM_EVENT:
+			var choice_name := str(reward_choices[0].get("name", "未知事件")) if not reward_choices.is_empty() and typeof(reward_choices[0]) == TYPE_DICTIONARY else "未知事件"
+			return "随机事件：已随机到 %s，等待确认触发" % choice_name
 		REWARD_STAGE_GAIN:
 			return "%s：从 3 张候选牌中选择 1 张" % _reward_stage_title("卡牌包")
 		REWARD_STAGE_UPGRADE:
@@ -4254,669 +4053,5 @@ func _run_agent_api() -> void:
 	AgentApi.new(self).run()
 
 
-func _run_card_update_self_test() -> void:
-	var expected_player_cards := GameData.player_deck()
-	var pending_cards := GameData.pending_card_names()
-	var starting_deck := GameData.starting_deck()
-	assert(starting_deck.size() == 8, "core.md 初始卡组应为 8 张")
-	assert(starting_deck.count("分裂") == 2, "初始卡组应包含分裂*2")
-	assert(starting_deck.count("吞噬") == 2, "初始卡组应包含吞噬*2")
-	assert(starting_deck.count("甘露") == 2, "初始卡组应包含甘露*2")
-	assert(starting_deck.count("喂食") == 2, "初始卡组应包含喂食*2")
-	assert(int(GameData.drop_rates_for_battle(1).get("普通", 0)) == 80, "第1-3关应使用 droprate.md 的普通80%")
-	assert(int(GameData.drop_rates_for_battle(1).get("稀有", 0)) == 20, "第1-3关应使用 droprate.md 的稀有20%")
-	assert(int(GameData.drop_rates_for_battle(4).get("稀有", 0)) == 40, "第4关应使用4-6掉落率")
-	assert(GameData.DEFAULT_TARGET_SIZE == 25.0, "默认目标应与 map.md 第一关目标对齐")
-	assert(expected_player_cards.size() == GameData.player_card_rows().size(), "card.csv 已实现牌都需要有行为映射")
-	for card_name in expected_player_cards:
-		assert(card_defs.has(card_name), "玩家牌库缺少 card.csv 已实现牌: %s" % card_name)
-	for card_name in pending_cards:
-		assert(not expected_player_cards.has(card_name), "玩家牌库不应包含待定/非实现牌: %s" % card_name)
-	assert(not card_defs.has("弱小"), "card.csv 已移除的旧牌不应出现在牌库定义中")
-	assert(not expected_player_cards.has("压强") and not card_defs.has("压强"), "card.csv 已移除的压强不应出现在玩家牌库")
-	assert(pending_cards.has("精神分裂症") and not card_defs.has("精神分裂症"), "精神分裂症应按 card.csv 移入待定/非实现")
-	assert(card_defs.has("基因链反应"), "card.csv 新增的基因链反应应进入玩家牌库")
-	assert(card_defs.has("孢子爆发"), "card.csv 新增的孢子爆发应进入玩家牌库")
-	assert(str(card_defs["孤军"].get("rarity", "")) == "普通", "孤军稀有度应来自 card.csv")
-	assert(str(card_defs["燃烧"].get("rarity", "")) == "普通", "燃烧稀有度应来自 card.csv")
-	assert(str(card_defs["遗嘱"].get("rarity", "")) == "稀有", "遗嘱稀有度应来自 card.csv")
-	assert(card_defs["甘露"].get("tags", []).has("增长"), "card.csv tag 应进入卡牌定义")
-	assert(card_defs["空瓶"].get("tags", []).has("运转"), "多标签卡牌应可用于组合事件过滤")
-	assert(str(card_defs["新生萌芽"].get("target_mode", "")) == "none", "新生萌芽应按 card.csv 创造新个体")
-	assert(str(card_defs["适者生存"].get("target_mode", "")) == "single", "适者生存应按 card.csv 只指定成长目标")
-	assert(str(card_defs["同化大法"].get("target_mode", "")) == "none", "同化大法应按 card.csv 创造同化个体")
-	assert(bool(card_defs["砸砸"].get("exhaust", false)), "砸砸应由 card.csv 描述识别为消耗牌")
-	if card_defs.has("胃胀气"):
-		assert(not bool(card_defs["胃胀气"].get("exhaust", false)), "胃胀气当前 card.csv 未标记为消耗牌")
-	else:
-		assert(not expected_player_cards.has("胃胀气"), "待定的胃胀气不应进入玩家牌库")
-	for row in GameData.hazard_card_rows():
-		assert(card_defs.has(str(row[0])), "负面牌缺少定义: %s" % str(row[0]))
-	assert(GameData.battle_count() == 18, "map.md 应提供 18 场战斗")
-	var first_battle := GameData.battle_at(0)
-	var final_battle := GameData.battle_at(GameData.battle_count() - 1)
-	assert(float(first_battle.get("target", 0.0)) == 25.0, "第1关目标应为25")
-	assert(first_battle.get("hazards", []).size() == MAX_ROUNDS, "第1关应配置5回合负面卡")
-	for battle_index in range(GameData.battle_count()):
-		var battle := GameData.battle_at(battle_index)
-		assert(battle.get("hazards", []).size() == MAX_ROUNDS, "第%d关应配置5回合负面卡" % [battle_index + 1])
-	assert(float(final_battle.get("target", 0.0)) == 300.0, "最终关目标应为300")
-	assert(final_battle.get("hazards", []).size() == MAX_ROUNDS, "最终关应配置5回合负面卡")
-	assert(final_battle.get("hazards", []) == ["过敏", "融合", "虚无", "虚无", "冬眠"], "最终关负面卡应与 map.md 对齐")
-
-	start_new_game()
-	assert(run_deck.size() == starting_deck.size(), "新游戏应使用 core.md 初始卡组")
-	assert(deck.size() + hand.size() == starting_deck.size(), "第一回合应从初始卡组抽5张，而不是从全牌池抽牌")
-	var opening_hand_names: Array = []
-	for card in hand:
-		var hand_card_name := str(card["name"])
-		opening_hand_names.append(hand_card_name)
-		assert(starting_deck.has(hand_card_name), "第一回合手牌只能来自初始卡组: %s" % hand_card_name)
-	for opening_card in OPENING_HAND:
-		assert(opening_hand_names.has(opening_card), "第一回合手牌应保底包含: %s" % opening_card)
-	assert(negative_card_label != null and negative_card_label.text.contains("本回合负面卡"), "负面卡效果应显示在实验瓶区")
-	assert(draw_pile_button != null and draw_pile_button.text.contains("抽牌堆"), "底部应展示抽牌堆按钮")
-	assert(discard_pile_button != null and discard_pile_button.text.contains("弃牌堆"), "底部应展示弃牌堆按钮")
-	_open_deck_overlay()
-	assert(deck_overlay.visible, "点击卡组按钮后应显示卡组覆盖层")
-	assert(deck_overlay_cards.get_child_count() == _ordered_counted_card_names(_card_counts_for_names(run_deck)).size(), "卡组覆盖层应展示当前卡组全部牌名")
-	_close_deck_overlay()
-	assert(not deck_overlay.visible, "卡组覆盖层应能关闭")
-	_open_draw_pile_overlay()
-	assert(deck_overlay.visible and deck_overlay_title.text == "抽牌堆", "点击抽牌堆应显示抽牌堆覆盖层")
-	assert(deck_overlay_cards.get_child_count() == _ordered_counted_card_names(_card_counts_for_names(deck)).size(), "抽牌堆覆盖层应展示当前抽牌堆牌名")
-	_close_deck_overlay()
-	discard = ["甘露", "甘露", "喂食"]
-	_open_discard_pile_overlay()
-	assert(deck_overlay.visible and deck_overlay_title.text == "弃牌堆", "点击弃牌堆应显示弃牌堆覆盖层")
-	assert(deck_overlay_cards.get_child_count() == 2, "弃牌堆覆盖层应按名称汇总展示弃牌")
-	_close_deck_overlay()
-	discard.clear()
-	target_size = 1.0
-	_check_end_condition()
-	_refresh_all()
-	assert(gold == GOLD_PER_BATTLE, "战斗胜利后应获得金币")
-	assert(awaiting_reward and reward_stage == REWARD_STAGE_TYPE and reward_choices.size() == 3, "战斗胜利后应生成非战斗事件三选一")
-	assert(noncombat_events_remaining == NONCOMBAT_EVENTS_AFTER_BATTLE, "战斗后应连续处理2次非战斗事件")
-	assert(reward_context_event_group == REWARD_EVENT_GROUP_FIRST, "第一次非战斗事件应来自第一组")
-	assert(_reward_choices_match_any_pattern(reward_choices, REWARD_FIRST_EVENT_PATTERNS), "第一次非战斗事件应符合第一组组合")
-	assert(reward_overlay.visible, "战斗胜利后应显示奖励覆盖层")
-	assert(reward_overlay_choices.get_child_count() == 3, "奖励覆盖层应给出3个组合事件")
-	var first_pack_index := _find_reward_choice_kind(REWARD_STAGE_GAIN)
-	assert(first_pack_index >= 0, "第一组应包含卡牌包")
-	var first_pack_tag := str(reward_choices[first_pack_index].get("tag", ""))
-	assert(_choose_reward(first_pack_index), "应能选择组合卡牌包")
-	assert(reward_stage == REWARD_STAGE_GAIN and reward_choices.size() == 3, "卡牌包应继续生成三张候选牌")
-	assert(reward_overlay_skip_button.visible and reward_overlay_skip_button.text == "返回事件选择", "卡牌包应能返回事件三选一")
-	assert(reward_overlay_skip_reward_button.visible and reward_overlay_skip_reward_button.text == "跳过卡牌包", "卡牌包应显示跳过按钮")
-	if first_pack_tag != "":
-		for choice in reward_choices:
-			assert(_card_has_tag(str(choice.get("card_name", "")), first_pack_tag), "卡牌包候选应符合事件 tag")
-	var pack_old_deck_size := run_deck.size()
-	var pack_old_battle := current_battle_index
-	assert(_choose_reward(0), "应能选择一张卡牌包奖励")
-	assert(run_deck.size() == pack_old_deck_size + 1, "卡牌包应加入长期卡组")
-	assert(current_battle_index == pack_old_battle, "第一次非战斗事件后不应立刻进入下一关")
-	assert(awaiting_reward and reward_stage == REWARD_STAGE_TYPE and noncombat_events_remaining == 1, "第一次事件后应继续第二次非战斗事件")
-	assert(reward_context_event_group == REWARD_EVENT_GROUP_SECOND, "第二次非战斗事件应来自第二组")
-	assert(_reward_choices_match_any_pattern(reward_choices, REWARD_SECOND_EVENT_PATTERNS), "第二次非战斗事件应符合第二组组合")
-	reward_choices = [_make_reward_event_choice(REWARD_KIND_RANDOM_EVENT, [])]
-	_refresh_all()
-	assert(_complete_selected_reward_for_self_test(0), "随机事件应能解析并完成")
-	assert(current_battle_index == pack_old_battle + 1, "完成第二组事件后应进入下一关")
-	assert(not awaiting_reward and current_round == 1, "非战斗事件结束后应开启下一场战斗")
-	assert(not reward_overlay.visible, "非战斗事件结束后应关闭覆盖层")
-
-	target_size = 1.0
-	_check_end_condition()
-	_refresh_all()
-	assert(reward_overlay.visible, "再次胜利后应重新显示奖励覆盖层")
-	reward_choices = [_make_reward_event_choice(REWARD_STAGE_SHOP, [])]
-	_refresh_all()
-	var shop_event_index := -1
-	for index in range(reward_choices.size()):
-		if str(reward_choices[index].get("kind", "")) == REWARD_STAGE_SHOP:
-			shop_event_index = index
-			break
-	assert(shop_event_index >= 0, "第2关组合应包含商店事件")
-	var shop_event_tag := str(reward_choices[shop_event_index].get("tag", ""))
-	assert(_choose_reward(shop_event_index), "应能选择组合商店")
-	assert(reward_stage == REWARD_STAGE_SHOP and reward_choices.size() == SHOP_CARD_SLOTS + 3, "商店应展示5个卡牌栏位和3个服务项")
-	if shop_event_tag != "":
-		for index in range(SHOP_CARD_SLOTS):
-			assert(_card_has_tag(str(reward_choices[index].get("card_name", "")), shop_event_tag), "商店货架应符合事件 tag")
-	var shop_deck_size := run_deck.size()
-	var shop_card_price := int(reward_choices[0].get("price", 0))
-	if gold < shop_card_price:
-		gold = shop_card_price
-	var shop_gold := gold
-	assert(_choose_reward(0), "应能在商店购买一张卡")
-	assert(run_deck.size() == shop_deck_size + 1, "商店购买卡牌应加入长期卡组")
-	assert(gold == shop_gold - shop_card_price, "商店购买卡牌应扣除金币")
-	if gold < _shop_remove_price():
-		gold = _shop_remove_price()
-	assert(_choose_reward(SHOP_CARD_SLOTS), "应能进入商店删卡")
-	assert(reward_stage == REWARD_STAGE_SHOP_REMOVE and not reward_choices.is_empty(), "商店删卡应展示当前卡组")
-	var paid_remove_deck_size := run_deck.size()
-	var paid_remove_gold := gold
-	var paid_remove_price := int(reward_choices[0].get("price", 0))
-	assert(_choose_reward(0), "应能在商店付费删除一张卡")
-	assert(run_deck.size() == paid_remove_deck_size - 1, "商店删卡应移除长期卡组中的1张牌")
-	assert(gold == paid_remove_gold - paid_remove_price, "商店删卡应扣除金币")
-	var shop_battle := current_battle_index
-	assert(_choose_reward(reward_choices.size() - 1), "应能离开商店")
-	assert(current_battle_index == shop_battle and awaiting_reward and noncombat_events_remaining == 1, "离开第一间商店后应继续第二次事件")
-	reward_choices = [_make_reward_event_choice(REWARD_KIND_GOLD, [])]
-	_refresh_all()
-	var gold_event_index := -1
-	for index in range(reward_choices.size()):
-		if str(reward_choices[index].get("kind", "")) == REWARD_KIND_GOLD:
-			gold_event_index = index
-			break
-	assert(gold_event_index >= 0, "第2关组合应包含金币事件")
-	var before_event_gold := gold
-	assert(_choose_reward(gold_event_index), "应能选择金币事件")
-	assert(gold == before_event_gold + GOLD_PER_EVENT, "金币事件应发放额外金币")
-	assert(current_battle_index == shop_battle + 1, "第二次事件后应进入下一关")
-
-	target_size = 1.0
-	_check_end_condition()
-	_refresh_all()
-	reward_choices = [_make_reward_event_choice(REWARD_STAGE_UPGRADE, [])]
-	_refresh_all()
-	var upgrade_event_index := -1
-	for index in range(reward_choices.size()):
-		if str(reward_choices[index].get("kind", "")) == REWARD_STAGE_UPGRADE:
-			upgrade_event_index = index
-			break
-	assert(upgrade_event_index >= 0, "第3关组合应包含升级包")
-	var upgrade_event_tag := str(reward_choices[upgrade_event_index].get("tag", ""))
-	assert(_choose_reward(upgrade_event_index), "应能选择升级包")
-	assert(reward_stage == REWARD_STAGE_UPGRADE and not reward_choices.is_empty(), "升级包应给出候选")
-	assert(reward_overlay_skip_button.visible and reward_overlay_skip_button.text == "返回事件选择", "升级包应能返回事件三选一")
-	assert(reward_overlay_skip_reward_button.visible and reward_overlay_skip_reward_button.text == "跳过升级包", "升级包应显示跳过按钮")
-	if upgrade_event_tag != "":
-		for choice in reward_choices:
-			assert(_card_has_tag(str(choice.get("card_name", "")), upgrade_event_tag), "升级候选应符合事件 tag")
-	var upgrade_deck_size := run_deck.size()
-	var upgrade_battle := current_battle_index
-	var upgrade_choice: Dictionary = reward_choices[0]
-	var upgrade_number := int(upgrade_choice["numbers"][0]["index"])
-	assert(_choose_reward(0, upgrade_number, 1), "应能升级一张候选卡")
-	assert(run_deck.size() == upgrade_deck_size, "升级卡牌不应改变卡组张数")
-	assert(card_defs.has(str(run_deck[upgrade_choice["deck_index"]])), "升级后的变体牌应有卡牌定义")
-	assert(current_battle_index == upgrade_battle and awaiting_reward and noncombat_events_remaining == 1, "第一次升级事件后应继续第二次事件")
-	reward_choices = [_make_reward_event_choice(REWARD_STAGE_SLIME_UPGRADE, [])]
-	_refresh_all()
-	var slime_upgrade_event_index := -1
-	for index in range(reward_choices.size()):
-		if str(reward_choices[index].get("kind", "")) == REWARD_STAGE_SLIME_UPGRADE:
-			slime_upgrade_event_index = index
-			break
-	assert(slime_upgrade_event_index >= 0, "第3关组合应包含初始史莱姆升级")
-	var old_starting_bonus := starting_slime_size_bonus
-	assert(_choose_reward(slime_upgrade_event_index), "应能选择初始史莱姆升级事件")
-	assert(reward_stage == REWARD_STAGE_SLIME_UPGRADE and reward_choices.size() == 3, "初始史莱姆升级应给出三项候选")
-	assert(_choose_reward(0), "应能选择初始体积升级")
-	assert(starting_slime_size_bonus > old_starting_bonus, "初始体积升级应持久增加初始体积")
-	assert(current_battle_index == upgrade_battle + 1, "第二次事件后应进入下一关")
-	assert(is_equal_approx(float(slimes[0]["size"]), 4.0 + starting_slime_size_bonus), "新战斗初始史莱姆应应用体积升级")
-
-	target_size = 1.0
-	_check_end_condition()
-	_refresh_all()
-	reward_choices = [{
-		"kind": REWARD_STAGE_REMOVE,
-		"name": "删牌",
-		"description": "测试删牌事件",
-	}]
-	_refresh_all()
-	assert(_choose_reward(0), "应能选择删牌事件")
-	assert(reward_stage == REWARD_STAGE_REMOVE and not reward_choices.is_empty(), "删牌应展示当前卡组")
-	var remove_deck_size := run_deck.size()
-	var remove_battle := current_battle_index
-	assert(_choose_reward(0), "应能删除一张卡")
-	assert(run_deck.size() == remove_deck_size - 1, "删牌应移除长期卡组中的1张牌")
-	assert(current_battle_index == remove_battle and awaiting_reward and noncombat_events_remaining == 1, "删牌后应继续剩余事件")
-	assert(_skip_reward(), "应能跳过剩余事件")
-	assert(current_battle_index == remove_battle + 1, "跳过剩余事件后应进入下一关")
-	assert(not awaiting_reward and current_round == 1, "删牌事件结束后应开启下一场战斗")
-	assert(not reward_overlay.visible, "删牌事件结束后应关闭覆盖层")
-
-	start_new_game()
-	var feeding_target: Dictionary = _resolve_selected_target()
-	var feeding_before := float(feeding_target["size"])
-	_execute_card(card_defs["喂食"])
-	assert(is_equal_approx(float(feeding_target["size"]), feeding_before + 4.0), "喂食应使目标增长4")
-	var knead_before := float(feeding_target["size"])
-	_execute_card(card_defs["揉捏"])
-	assert(is_equal_approx(float(feeding_target["size"]), knead_before + 7.0), "揉捏对无状态目标应先增长3再增长4")
-	_add_status(feeding_target, "寄生", 1)
-	var knead_status_before := float(feeding_target["size"])
-	_execute_card(card_defs["揉捏"])
-	assert(is_equal_approx(float(feeding_target["size"]), knead_status_before + 3.0), "揉捏对有状态目标应只增长3")
-	var molt_before := float(feeding_target["size"])
-	var molt_growth := _card_number_from_indices(card_defs["蜕皮"], [1], 5.0)
-	_execute_card(card_defs["蜕皮"])
-	assert(is_equal_approx(float(feeding_target["size"]), molt_before + molt_growth), "蜕皮应移除1层状态并按卡面增长")
-	assert(_status_layer_count(feeding_target["statuses"]) == 0, "蜕皮应移除目标的1层状态")
-	_create_slime(2.0, {})
-	var crown_before := float(feeding_target["size"])
-	_execute_card(card_defs["王冠"])
-	assert(is_equal_approx(float(feeding_target["size"]), crown_before + 2.0), "王冠应按当前个体数增长")
-
-	start_new_game()
-	var solo: Dictionary = _resolve_selected_target()
-	var solo_size := float(solo["size"])
-	_execute_card(card_defs["孤军"])
-	assert(is_equal_approx(float(solo["size"]), solo_size * 1.5), "孤军应在单个体时 ×1.5")
-	_execute_card(card_defs["萌芽"])
-	_create_slime(0.5, {})
-	var before_harvest := _total_size()
-	_execute_card(card_defs["收割"])
-	assert(_total_size() > before_harvest, "收割应把 size<=1 个体转化为增长")
-	for slime in slimes:
-		assert(float(slime["size"]) > 1.0, "收割后不应留下 size<=1 个体")
-
-	start_new_game()
-	var largest := _resolve_selected_target()
-	var largest_id := int(largest["id"])
-	var smaller := _create_slime(3.0, {})
-	_execute_card(card_defs["压榨培养"])
-	assert(_find_slime(largest_id).is_empty(), "压榨培养应消灭最大史莱姆")
-	assert(is_equal_approx(float(smaller["size"]), 5.0), "压榨培养应使其余史莱姆增长2")
-
-	start_new_game()
-	var status_target: Dictionary = _resolve_selected_target()
-	_add_status(status_target, "牺牲", 2)
-	_add_status(status_target, "寄生", 1)
-	var overload_before := float(status_target["size"])
-	var overload_multiplier := _card_number_from_indices(card_defs["超载"], [1, 0], 2.0)
-	_execute_card(card_defs["超载"])
-	assert(is_equal_approx(float(status_target["size"]), overload_before + 3.0 * overload_multiplier), "超载应按状态层数和卡面倍率增长")
-
-	start_new_game()
-	deck = ["甘露", "分裂"]
-	discard.clear()
-	hand.clear()
-	var shear_target: Dictionary = _resolve_selected_target()
-	var shear_before := float(shear_target["size"])
-	_execute_card(card_defs["削肉"])
-	assert(is_equal_approx(float(shear_target["size"]), shear_before - 6.0), "削肉应使目标size-6")
-	assert(hand.size() == 2, "削肉应抽2张牌")
-
-	start_new_game()
-	var terminal_target: Dictionary = _resolve_selected_target()
-	var will_a := _create_slime(1.0, {})
-	var will_b := _create_slime(0.5, {})
-	_execute_card(card_defs["遗嘱"])
-	assert(_status_level(will_a, "牺牲") == 1 and _status_level(will_b, "牺牲") == 1, "遗嘱应给所有size1个体牺牲1")
-	var terminal_before := float(terminal_target["size"])
-	var terminal_multiplier := _card_number(card_defs["临终膨胀"], 0, 1.0)
-	_execute_card(card_defs["临终膨胀"])
-	assert(is_equal_approx(float(terminal_target["size"]), terminal_before + 2.0 * terminal_multiplier), "临终膨胀应按全场牺牲层数和卡面倍率增长")
-
-	start_new_game()
-	hand.clear()
-	_add_card_to_hand("甘露")
-	_add_card_to_hand("喂食")
-	var sacrifice_target: Dictionary = _resolve_selected_target()
-	_execute_card(card_defs["诀别礼"])
-	assert(hand.is_empty(), "诀别礼应弃置剩余手牌")
-	assert(_status_level(sacrifice_target, "牺牲") == 2, "诀别礼应按弃牌数注入牺牲")
-	var survivor := _create_slime(5.0, {})
-	selected_slime_id = int(sacrifice_target["id"])
-	_execute_card(card_defs["引爆"])
-	assert(not _find_slime(int(sacrifice_target["id"])).is_empty(), "引爆不应消灭目标")
-	assert(slimes_died_this_round == 0, "引爆不应计入本回合死亡")
-	assert(is_equal_approx(float(survivor["size"]), 7.0), "引爆应让牺牲效果触发一次")
-	_destroy_slime(sacrifice_target)
-	assert(_find_slime(int(sacrifice_target["id"])).is_empty(), "牺牲目标应能被正常消灭")
-	var before_judgement := float(survivor["size"])
-	_execute_card(card_defs["死亡审判"])
-	assert(is_equal_approx(float(survivor["size"]), before_judgement - 1.0), "死亡审判应惩罚本回合死亡后的存活个体")
-
-	start_new_game()
-	var blast_target: Dictionary = _resolve_selected_target()
-	_add_status(blast_target, "光合作用", 2)
-	var blast_before := float(blast_target["size"])
-	_execute_card(card_defs["引爆"])
-	assert(is_equal_approx(float(blast_target["size"]), blast_before + 2.0), "引爆应按新光合作用效果增长一次")
-
-	start_new_game()
-	hand.clear()
-	_add_card_to_hand("甘露")
-	_add_card_to_hand("喂食")
-	_add_card_to_hand("萌芽")
-	var counted_farewell_target: Dictionary = _resolve_selected_target()
-	pending_discard_count = 1
-	_execute_card(card_defs["诀别礼"])
-	assert(hand.size() == 2, "诀别礼指定 x 时只应弃置 x 张")
-	assert(_status_level(counted_farewell_target, "牺牲") == 1, "诀别礼指定 x 时应注入牺牲x")
-	_clear_pending_choices()
-
-	start_new_game()
-	var revenge_target: Dictionary = _resolve_selected_target()
-	var revenge_target_id := int(revenge_target["id"])
-	var revenge_survivor := _create_slime(4.0, {})
-	selected_slime_id = revenge_target_id
-	deck = ["甘露"]
-	discard.clear()
-	_execute_card(card_defs["复仇"])
-	assert(_find_slime(revenge_target_id).is_empty(), "复仇应消灭所选目标")
-	assert(float(revenge_survivor["size"]) > 4.0, "复仇应从抽牌堆打出一张牌")
-
-	start_new_game()
-	var pair_a: Dictionary = _resolve_selected_target()
-	var pair_b := _create_slime(2.0, {})
-	var pair_c := _create_slime(6.0, {})
-	var pair_a_before := float(pair_a["size"])
-	var pair_b_before := float(pair_b["size"])
-	_execute_card(card_defs["置换反应"])
-	assert(is_equal_approx(float(pair_a["size"]), pair_a_before), "置换反应缺少 B 目标时不应结算 A")
-	assert(is_equal_approx(float(pair_b["size"]), pair_b_before), "置换反应缺少 B 目标时不应结算 B")
-	pending_secondary_slime_id = int(pair_b["id"])
-	var exchange_growth := _card_number_from_indices(card_defs["置换反应"], [3, 1], 5.0)
-	_execute_card(card_defs["置换反应"])
-	assert(is_equal_approx(float(pair_b["size"]), pair_b_before + exchange_growth), "置换反应应支持指定 B 目标按卡面增长")
-	assert(is_equal_approx(float(pair_c["size"]), 6.0), "置换反应指定 B 时不应自动增长最大其他个体")
-	_clear_pending_choices()
-
-	start_new_game()
-	var infect_target: Dictionary = _resolve_selected_target()
-	var infect_other := _create_slime(2.0, {})
-	_add_status(infect_target, "寄生", 2)
-	_add_status(infect_target, "牺牲", 1)
-	pending_status_choice = "牺牲"
-	_execute_card(card_defs["感染"])
-	assert(_status_level(infect_other, "牺牲") == 1, "感染应支持指定复制状态")
-	assert(_status_level(infect_other, "寄生") == 0, "感染指定状态时不应复制其他状态")
-	_clear_pending_choices()
-
-	start_new_game()
-	_create_slime(2.0, {})
-	_execute_card(card_defs["大浪淘沙"])
-	for slime in slimes:
-		assert(float(slime["size"]) > 2.0, "大浪淘沙应消灭 size<=2 的个体")
-
-	start_new_game()
-	var gas_target: Dictionary = _resolve_selected_target()
-	_add_status(gas_target, "光合作用", 2)
-	_add_status(gas_target, "牺牲", 1)
-	if card_defs.has("胃胀气"):
-		_execute_card(card_defs["胃胀气"])
-		assert(slimes.size() == 3, "胃胀气应按目标状态总层数分裂")
-	else:
-		assert(not expected_player_cards.has("胃胀气"), "待定的胃胀气不应执行已实现自测")
-
-	start_new_game()
-	var clone_target: Dictionary = _resolve_selected_target()
-	_add_status(clone_target, "光合作用", 2)
-	_add_status(clone_target, "基因克隆", 1)
-	_split_slime(clone_target, 2)
-	for slime in slimes:
-		assert(_status_level(slime, "光合作用") == 2, "基因克隆分裂时应完整复制光合作用层数")
-		assert(_status_level(slime, "基因克隆") == 1, "基因克隆分裂时应复制自身")
-
-	start_new_game()
-	var fat_eater: Dictionary = _resolve_selected_target()
-	var fat_victim := _create_slime(2.0, {"肥胖": 2})
-	pending_secondary_slime_id = int(fat_victim["id"])
-	_execute_card(card_defs["吞噬"])
-	var spawned_fat_body := false
-	for slime in slimes:
-		if int(slime["id"]) != int(fat_eater["id"]) and is_equal_approx(float(slime["size"]), 2.0):
-			spawned_fat_body = true
-	assert(_status_level(fat_eater, "肥胖") == 2, "吞噬应获得受害者肥胖状态")
-	assert(spawned_fat_body, "肥胖个体被吞噬时应创造 size x 个体")
-	_clear_pending_choices()
-
-	start_new_game()
-	var stomach_eater: Dictionary = _resolve_selected_target()
-	_add_status(stomach_eater, "胃袋", 1)
-	var stomach_victim := _create_slime(1.0, {})
-	pending_secondary_slime_id = int(stomach_victim["id"])
-	_execute_card(card_defs["吞噬"])
-	assert(_status_level(stomach_eater, "肥胖") == 1, "胃袋个体吞噬时应获得肥胖1")
-	_clear_pending_choices()
-
-	start_new_game()
-	var assimilation_subject: Dictionary = _resolve_selected_target()
-	_add_status(assimilation_subject, "同化", 1)
-	var assimilation_before := float(assimilation_subject["size"])
-	_create_slime(1.0, {})
-	assert(is_equal_approx(float(assimilation_subject["size"]), assimilation_before + 1.0), "同化应在创建个体时通过 hook 增长")
-
-	start_new_game()
-	var swiftness_subject: Dictionary = _resolve_selected_target()
-	_add_status(swiftness_subject, "迅捷", 2)
-	var swiftness_before := float(swiftness_subject["size"])
-	assert(_draw_card_to_hand(), "迅捷自测需要能抽 1 张牌")
-	assert(is_equal_approx(float(swiftness_subject["size"]), swiftness_before + 2.0), "迅捷应在抽牌时通过 hook 增长")
-
-	start_new_game()
-	var growth_target: Dictionary = _resolve_selected_target()
-	_add_status(growth_target, "成长", 1)
-	_add_status(growth_target, "光合作用", 1)
-	var growth_size_before := float(growth_target["size"])
-	_grow_slime(growth_target, 1.0)
-	assert(is_equal_approx(float(growth_target["size"]), growth_size_before + 2.0), "光合作用应在增长时额外增长层数")
-	assert(_status_level(growth_target, "光合作用") == 2, "成长应在增长后随机强化一个可叠加状态")
-
-	start_new_game()
-	hand.clear()
-	_add_card_to_hand("甘露")
-	_add_card_to_hand("喂食")
-	var leaf_target: Dictionary = _resolve_selected_target()
-	var leaf_layers := _card_count_from_indices(card_defs["绿叶"], [1], 2)
-	_execute_card(card_defs["绿叶"])
-	assert(hand.is_empty(), "绿叶应弃置2张剩余手牌")
-	assert(_status_level(leaf_target, "光合作用") == leaf_layers, "绿叶应按卡面注入光合作用")
-
-	start_new_game()
-	var plunder_target: Dictionary = _resolve_selected_target()
-	_add_status(plunder_target, "牺牲", 2)
-	_add_status(plunder_target, "寄生", 1)
-	if card_defs.has("掠夺"):
-		_execute_card(card_defs["掠夺"])
-		assert(_status_level(plunder_target, "光合作用") == 3, "掠夺应把所有状态层转成等量光合作用")
-		assert(_status_layer_count(plunder_target["statuses"]) == 3, "掠夺后目标应只保留转换后的光合作用层")
-	else:
-		assert(not expected_player_cards.has("掠夺"), "待定的掠夺不应执行已实现自测")
-
-	start_new_game()
-	var rob_eater: Dictionary = _resolve_selected_target()
-	var rob_victim := _create_slime(2.0, {"光合作用": 2, "牺牲": 1})
-	pending_secondary_slime_id = int(rob_victim["id"])
-	_execute_card(card_defs["抢掠"])
-	assert(_find_slime(int(rob_victim["id"])).is_empty(), "抢掠应吞噬 B 目标")
-	assert(_status_level(rob_eater, "光合作用") == 3, "抢掠应在吞噬转移后额外复制被吞噬状态1层")
-	assert(_status_level(rob_eater, "牺牲") == 2, "抢掠应对被吞噬目标的每种状态各额外复制1层")
-	assert(_status_level(rob_eater, "吞噬") == 0, "抢掠不应再注入吞噬状态")
-	_clear_pending_choices()
-
-	start_new_game()
-	var new_status_target: Dictionary = _resolve_selected_target()
-	var fitness_victim := _create_slime(2.0, {})
-	_execute_card(card_defs["适者生存"])
-	_execute_card(card_defs["胃袋成长"])
-	_execute_card(card_defs["基因编程"])
-	assert(not _find_slime(int(fitness_victim["id"])).is_empty(), "适者生存不应消灭额外目标")
-	assert(_status_level(new_status_target, "成长") == 1, "适者生存应为 A 注入成长")
-	assert(_status_level(new_status_target, "胃袋") == 1, "胃袋成长应注入胃袋")
-	assert(_status_level(new_status_target, "基因克隆") == 1, "基因编程应注入基因克隆")
-	_clear_pending_choices()
-
-	start_new_game()
-	var assimilation_count_before := slimes.size()
-	_execute_card(card_defs["同化大法"])
-	var assimilation_created: Dictionary = slimes[slimes.size() - 1]
-	assert(slimes.size() == assimilation_count_before + 1, "同化大法应创造一个新个体")
-	assert(is_equal_approx(float(assimilation_created["size"]), 3.0), "同化大法应创造 size3 个体")
-	assert(_status_level(assimilation_created, "同化") == 1, "同化大法应创造携带同化1的个体")
-
-	start_new_game()
-	var diet_eater: Dictionary = _resolve_selected_target()
-	_create_slime(1.0, {})
-	_create_slime(2.0, {})
-	deck = ["吞噬", "喂食", "融合", "凝聚"]
-	discard.clear()
-	_execute_card(card_defs["减肥"])
-	assert(not deck.has("吞噬"), "减肥应移除抽牌堆中的所有吞噬")
-	assert(not deck.has("融合") and not deck.has("凝聚"), "减肥应移除抽牌堆中所有带吞噬tag的卡")
-	assert(discard.count("吞噬") == 1, "减肥打出的非消耗吞噬应进入弃牌堆")
-	assert(not discard.has("融合") and not discard.has("凝聚"), "减肥打出的消耗吞噬tag牌不应进入弃牌堆")
-	assert(slimes.size() == 1, "减肥应让目标连续吞噬两个可吞噬个体")
-
-	start_new_game()
-	var recombine_target: Dictionary = _resolve_selected_target()
-	var recombine_id := int(recombine_target["id"])
-	_add_status(recombine_target, "光合作用", 2)
-	_execute_card(card_defs["基因重组"])
-	assert(_find_slime(recombine_id).is_empty(), "基因重组应消灭目标")
-	assert(slimes.size() == 2, "基因重组应创造两个 size1 个体")
-	for slime in slimes:
-		assert(is_equal_approx(float(slime["size"]), 1.0), "基因重组子体应为 size1")
-		assert(_status_level(slime, "光合作用") == 2, "基因重组子体应继承全部状态")
-
-	start_new_game()
-	var insight_target: Dictionary = _resolve_selected_target()
-	deck = ["甘露", "喂食"]
-	hand.clear()
-	_execute_card(card_defs["开窍"])
-	assert(_status_level(insight_target, "灵感") == 1, "开窍应注入灵感")
-	_grow_slime(insight_target, 1.0)
-	assert(hand.size() == 1, "灵感应在增长后抽1张牌")
-	assert(int(insight_target.get("inspiration_cooldown", 0)) == 1, "灵感触发后应进入冷却")
-	_grow_slime(insight_target, 1.0)
-	assert(hand.size() == 1, "灵感冷却中不应重复抽牌")
-
-	start_new_game()
-	var legacy_source: Dictionary = _resolve_selected_target()
-	var legacy_receiver := _create_slime(3.0, {})
-	_execute_card(card_defs["传承"])
-	_add_status(legacy_source, "光合作用", 2)
-	assert(_status_level(legacy_source, "遗产") == 1, "传承应注入遗产")
-	_destroy_slime(legacy_source)
-	assert(_status_level(legacy_receiver, "遗产") == 1, "遗产应复制自身状态")
-	assert(_status_level(legacy_receiver, "光合作用") == 2, "遗产应复制全部状态层数")
-
-	start_new_game()
-	_execute_card(card_defs["哀鸣"])
-	var elegy_holder: Dictionary = slimes[slimes.size() - 1]
-	assert(_status_level(elegy_holder, "挽歌") == 1, "哀鸣应创造挽歌个体")
-	_add_status(elegy_holder, "挽歌", 1)
-	assert(_status_level(elegy_holder, "挽歌") == 2, "挽歌应支持按 x 叠层")
-	var elegy_before := float(elegy_holder["size"])
-	_destroy_slime(_resolve_selected_target())
-	assert(is_equal_approx(float(elegy_holder["size"]), elegy_before + 2.0), "挽歌应在其他单位死亡时按层数增长")
-
-	start_new_game()
-	var chain_target: Dictionary = _resolve_selected_target()
-	_add_status(chain_target, "光合作用", 2)
-	_add_status(chain_target, "牺牲", 1)
-	var chain_count_before := slimes.size()
-	_execute_card(card_defs["基因链反应"])
-	assert(slimes.size() == chain_count_before + 3, "基因链反应应按全场状态层数创造 size1 个体")
-	for index in range(chain_count_before, slimes.size()):
-		assert(is_equal_approx(float(slimes[index]["size"]), 1.0), "基因链反应创造的个体应为 size1")
-
-	start_new_game()
-	var spore_target: Dictionary = _resolve_selected_target()
-	var spore_receiver := _create_slime(3.0, {})
-	_add_status(spore_target, "光合作用", 2)
-	_add_status(spore_target, "牺牲", 1)
-	selected_slime_id = int(spore_target["id"])
-	_execute_card(card_defs["孢子爆发"])
-	assert(_find_slime(int(spore_target["id"])).is_empty(), "孢子爆发应消灭目标")
-	assert(_status_level(spore_receiver, "光合作用") == 4, "孢子爆发应把目标光合作用层数翻倍分配")
-	assert(_status_level(spore_receiver, "牺牲") == 2, "孢子爆发应把目标牺牲层数翻倍分配")
-
-	start_new_game()
-	var dissect_target: Dictionary = _resolve_selected_target()
-	_add_status(dissect_target, "光合作用", 2)
-	_add_status(dissect_target, "牺牲", 1)
-	deck = ["甘露", "喂食", "分裂"]
-	hand.clear()
-	_execute_card(card_defs["解刨"])
-	assert(hand.size() == 2, "解刨应按状态种类数抽牌")
-
-	start_new_game()
-	var peel_source: Dictionary = _resolve_selected_target()
-	var peel_receiver := _create_slime(2.0, {})
-	_add_status(peel_source, "光合作用", 2)
-	pending_secondary_slime_id = int(peel_receiver["id"])
-	pending_status_choice = "光合作用"
-	_execute_card(card_defs["基因剥离"])
-	assert(_status_level(peel_source, "光合作用") == 0, "基因剥离应移除 A 的被转移状态")
-	assert(_status_level(peel_receiver, "光合作用") == 2, "基因剥离应把该状态转移到 B")
-	_clear_pending_choices()
-
-	start_new_game()
-	var catalyst_target: Dictionary = _resolve_selected_target()
-	_execute_card(card_defs["分裂触媒"])
-	assert(_status_level(catalyst_target, "肥胖") == 2, "分裂触媒应注入肥胖2")
-
-	start_new_game()
-	var condense_eater: Dictionary = _resolve_selected_target()
-	var condense_victim := _create_slime(2.0, {})
-	pending_secondary_slime_id = int(condense_victim["id"])
-	_execute_card(card_defs["凝聚"])
-	assert(_status_level(condense_eater, "肥胖") == 2, "凝聚应注入肥胖2")
-	_clear_pending_choices()
-
-	start_new_game()
-	hand.clear()
-	discard.clear()
-	_add_card_to_hand("砸砸")
-	upcoming_negative = "空"
-	assert(bool(card_defs["砸砸"].get("exhaust", false)), "砸砸应由 card.csv 识别为消耗牌")
-	pending_targets = [selected_slime_id]
-	_play_card(0)
-	assert(not discard.has("砸砸"), "消耗牌打出后不应进入弃牌堆")
-
-
 func _run_self_test() -> void:
-	target_size = 999.0
-	var initial_total := _total_size()
-	_execute_card(card_defs["甘露"])
-	assert(_total_size() > initial_total, "甘露应提高总体积")
-	var target: Dictionary = _resolve_selected_target()
-	_execute_card(card_defs["分裂触媒"])
-	assert(_status_level(target, "肥胖") == 2, "分裂触媒应注入肥胖2")
-	var fat_smoke_eater := _create_slime(3.0, {})
-	selected_slime_id = int(fat_smoke_eater["id"])
-	pending_secondary_slime_id = int(target["id"])
-	var before_count := slimes.size()
-	_execute_card(card_defs["吞噬"])
-	assert(slimes.size() == before_count, "肥胖个体被吞噬时应补出 1 个 size x 个体")
-	_clear_pending_choices()
-	selected_slime_id = int(fat_smoke_eater["id"])
-	var sprout_count_before := slimes.size()
-	var sprout_layers := _card_count_from_indices(card_defs["新生萌芽"], [2], 2)
-	_execute_card(card_defs["新生萌芽"])
-	assert(slimes.size() == sprout_count_before + 1, "新生萌芽应创造一个新个体")
-	var sprout: Dictionary = slimes[slimes.size() - 1]
-	assert(is_equal_approx(float(sprout["size"]), 1.0), "新生萌芽应创造 size1 个体")
-	assert(_status_level(sprout, "光合作用") == sprout_layers, "新生萌芽应按卡面数字创造携带光合作用的个体")
-	var sprout_size := float(sprout["size"])
-	_grow_slime(sprout, 1.0)
-	assert(is_equal_approx(float(sprout["size"]), sprout_size + 1.0 + float(sprout_layers)), "光合作用应在增长时额外增长层数")
-	var sprout_after_growth := float(sprout["size"])
-	_resolve_round_statuses()
-	assert(is_equal_approx(float(sprout["size"]), sprout_after_growth), "光合作用不应在回合结算时主动增长")
-	_execute_card(card_defs["暴饮暴食"])
-	assert(_status_level(_resolve_selected_target(), "寄生") >= 2, "暴饮暴食应注入寄生2")
-	var round_before_end := current_round
-	hand.clear()
-	_add_card_to_hand("喂食")
-	deck = ["甘露", "分裂", "吞噬", "甘露", "喂食"]
-	discard.clear()
-	upcoming_negative = "冬眠"
-	_end_player_phase()
-	assert(discard.has("喂食"), "结束回合应弃掉剩余手牌")
-	assert(current_round == round_before_end + 1, "结束回合应推进到下一回合")
-	assert(not hand.is_empty(), "结束回合后下一回合应自动抽牌")
-	_run_card_update_self_test()
-	print("SLIME_ROUND_DEMO_SMOKE_OK")
-	get_tree().quit()
+	SelfTest.new(self).run()

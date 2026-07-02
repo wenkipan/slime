@@ -1,12 +1,16 @@
 extends RefCounted
 
 const GameData = preload("res://scripts/game_data.gd")
+const GameEngine = preload("res://scripts/core/game_engine.gd")
+const GameSerializer = preload("res://scripts/core/game_serializer.gd")
 
 var game
+var engine
 
 
 func _init(game_ref) -> void:
 	game = game_ref
+	engine = GameEngine.new(game_ref)
 
 
 static func arg_value(args, key: String, fallback: String = "") -> String:
@@ -109,15 +113,9 @@ func apply_action(action) -> Dictionary:
 		"batch_eval_states":
 			return apply_batch_eval_states_action(action, before_log)
 		"restart":
-			game.start_new_game()
-			return action_result(true, action_type, "started a new game", before_log)
+			return engine_action_result(engine.restart_game(), action_type, before_log)
 		"select":
-			var slime_id := int(action.get("slime_id", action.get("target", -1)))
-			if game._find_slime(slime_id).is_empty():
-				return action_result(false, action_type, "slime not found: #%d" % slime_id, before_log)
-			game.selected_slime_id = slime_id
-			game._refresh_all()
-			return action_result(true, action_type, "selected slime #%d" % slime_id, before_log)
+			return engine_action_result(engine.select_slime(action), action_type, before_log)
 		"play":
 			return apply_play_action(action, before_log)
 		"choose_reward", "reward":
@@ -127,105 +125,24 @@ func apply_action(action) -> Dictionary:
 		"skip_reward":
 			return apply_skip_reward_action(action_type, before_log)
 		"end_round", "end":
-			if game.game_over:
-				return action_result(false, action_type, "game is already over", before_log)
-			if game.awaiting_reward:
-				return action_result(false, action_type, "choose a reward before ending a round", before_log)
-			if game.hand.is_empty():
-				return action_result(true, action_type, "hand is empty; no manual end needed", before_log)
-			game._end_player_phase()
-			return action_result(true, action_type, "ended player phase", before_log)
+			return engine_action_result(engine.end_round(), action_type, before_log)
 	return action_result(false, action_type, "unknown action type: %s" % action_type, before_log)
 
 
 func apply_play_action(action: Dictionary, before_log: int) -> Dictionary:
-	if game.game_over:
-		return action_result(false, "play", "game is already over", before_log)
-	if game.awaiting_reward:
-		return action_result(false, "play", "choose a reward before playing cards", before_log)
-	var has_primary_target := action.has("target") or action.has("target_id")
-	var target_id := int(action.get("target", action.get("target_id", game.selected_slime_id)))
-	if target_id > 0:
-		if game._find_slime(target_id).is_empty():
-			return action_result(false, "play", "slime not found: #%d" % target_id, before_log)
-		game.selected_slime_id = target_id
-
-	var index := -1
-	if action.has("index"):
-		index = int(action["index"])
-	elif action.has("card"):
-		index = find_hand_card(str(action["card"]))
-	else:
-		return action_result(false, "play", "play action needs card or index", before_log)
-
-	if index < 0 or index >= game.hand.size():
-		return action_result(false, "play", "card not found in hand", before_log)
-	var card: Dictionary = game.hand[index]
-	if game._card_is_disabled(card):
-		return action_result(false, "play", "card is not playable now: %s" % card["name"], before_log)
-	var secondary_target := int(action.get("secondary_target", action.get("target_b", -1)))
-	var targets_needed: int = game._card_targets_needed(card)
-	if targets_needed >= 2:
-		if not has_primary_target:
-			return action_result(false, "play", "%s needs target and target_b" % str(card["name"]), before_log)
-		if secondary_target <= 0:
-			return action_result(false, "play", "%s needs target and target_b" % str(card["name"]), before_log)
-		if game._find_slime(secondary_target).is_empty():
-			return action_result(false, "play", "secondary slime not found: #%d" % secondary_target, before_log)
-		if secondary_target == target_id:
-			return action_result(false, "play", "target_b must be different from target", before_log)
-	elif secondary_target > 0 and game._find_slime(secondary_target).is_empty():
-		return action_result(false, "play", "secondary slime not found: #%d" % secondary_target, before_log)
-	game.pending_targets.clear()
-	if targets_needed >= 1 and target_id > 0:
-		game.pending_targets.append(target_id)
-	if targets_needed >= 2 and secondary_target > 0:
-		game.pending_targets.append(secondary_target)
-	game.pending_status_choice = str(action.get("status", ""))
-	game.pending_discard_count = int(action.get("discard_count", -1))
-	game.pending_action_count = int(action.get("count", -1))
-	var card_name := str(card["name"])
-	game._play_card(index)
-	return action_result(true, "play", "played %s" % card_name, before_log)
+	return engine_action_result(engine.play_action(action), "play", before_log)
 
 
 func apply_reward_action(action: Dictionary, before_log: int) -> Dictionary:
-	if bool(action.get("skip", false)):
-		return apply_skip_reward_action("skip_reward", before_log)
-	if not game.awaiting_reward:
-		return action_result(false, "choose_reward", "no reward choices are available", before_log)
-	var index := -1
-	if action.has("index"):
-		index = int(action["index"])
-	elif action.has("reward_type"):
-		index = find_reward_choice(str(action["reward_type"]))
-	elif action.has("card"):
-		index = find_reward_choice(str(action["card"]))
-	else:
-		return action_result(false, "choose_reward", "choose_reward needs card or index", before_log)
-	if index < 0 or index >= game.reward_choices.size():
-		return action_result(false, "choose_reward", "reward choice not found", before_log)
-	var chosen := reward_choice_label(game.reward_choices[index])
-	var number_index := int(action.get("number_index", -1))
-	var delta := int(action.get("delta", 1))
-	if not game._choose_reward(index, number_index, delta):
-		return action_result(false, "choose_reward", "failed to choose reward", before_log)
-	return action_result(true, "choose_reward", "chose %s" % chosen, before_log)
+	return engine_action_result(engine.reward_action(action), "choose_reward", before_log)
 
 
 func apply_back_reward_action(action_type: String, before_log: int) -> Dictionary:
-	if not game.awaiting_reward:
-		return action_result(false, action_type, "no reward screen is open", before_log)
-	game._return_to_reward_type_choices()
-	return action_result(true, action_type, "returned to previous reward choices", before_log)
+	return engine_action_result(engine.back_reward(), action_type, before_log)
 
 
 func apply_skip_reward_action(action_type: String, before_log: int) -> Dictionary:
-	if not game.awaiting_reward:
-		return action_result(false, action_type, "no reward choices are available", before_log)
-	if not game._skip_reward():
-		return action_result(false, action_type, "failed to skip reward", before_log)
-	return action_result(true, action_type, "skipped reward", before_log)
+	return engine_action_result(engine.skip_reward(), action_type, before_log)
 
 
 func apply_batch_eval_action(action: Dictionary, before_log: int) -> Dictionary:
@@ -363,28 +280,6 @@ func apply_batch_eval_states_action(action: Dictionary, before_log: int) -> Dict
 	})
 
 
-func find_hand_card(card_name: String) -> int:
-	for index in range(game.hand.size()):
-		if str(game.hand[index]["name"]) == card_name:
-			return index
-	return -1
-
-
-func find_reward_choice(name: String) -> int:
-	for index in range(game.reward_choices.size()):
-		var choice = game.reward_choices[index]
-		if typeof(choice) == TYPE_DICTIONARY:
-			if str(choice.get("kind", "")) == name:
-				return index
-			if str(choice.get("name", "")) == name:
-				return index
-			if str(choice.get("card_name", "")) == name:
-				return index
-		elif str(choice) == name:
-			return index
-	return -1
-
-
 func reward_choice_label(choice) -> String:
 	if typeof(choice) == TYPE_DICTIONARY:
 		if str(choice.get("name", "")) != "":
@@ -392,6 +287,15 @@ func reward_choice_label(choice) -> String:
 		if str(choice.get("card_name", "")) != "":
 			return str(choice.get("card_name", ""))
 	return str(choice)
+
+
+func engine_action_result(result: Dictionary, fallback_type: String, before_log: int) -> Dictionary:
+	return action_result(
+		bool(result.get("ok", false)),
+		str(result.get("type", fallback_type)),
+		str(result.get("message", "")),
+		before_log
+	)
 
 
 func action_result(ok: bool, action_type: String, message: String, before_log: int, extra: Dictionary = {}) -> Dictionary:
@@ -423,7 +327,7 @@ func public_state() -> Dictionary:
 	return {
 		"target_size": game.target_size,
 		"battle": game.current_battle_index + 1,
-		"max_rounds": GameData.MAX_ROUNDS,
+		"max_rounds": game._battle_max_rounds(),
 		"current_round": game.current_round,
 		"plays_this_round": game.plays_this_round,
 		"total_size": game._total_size(),
@@ -513,6 +417,8 @@ func public_reward_choice(choice: Dictionary, index: int) -> Dictionary:
 			"name": str(choice.get("name", "")),
 			"description": str(choice.get("description", "")),
 		}
+		if str(choice.get("tooltip", "")) != "":
+			named["tooltip"] = str(choice.get("tooltip", ""))
 		if str(choice.get("tag", "")) != "":
 			named["tag"] = str(choice.get("tag", ""))
 		for key in ["upgrade_kind", "status", "amount"]:
@@ -568,15 +474,7 @@ func public_card(card: Dictionary, disabled: bool = false, index: int = -1) -> D
 
 
 func public_slimes() -> Array:
-	var result: Array = []
-	for slime in game.slimes:
-		result.append({
-			"id": int(slime["id"]),
-			"size": float(slime["size"]),
-			"statuses": game._copy_statuses(slime["statuses"]),
-			"inspiration_cooldown": int(slime.get("inspiration_cooldown", 0)),
-		})
-	return result
+	return GameSerializer.slime_snapshots(game)
 
 
 func legal_actions() -> Array:
@@ -688,7 +586,7 @@ func legal_reward_actions() -> Array:
 				"kind": kind,
 				"label": reward_action_label(choice),
 			})
-	if game.reward_stage != game.REWARD_STAGE_TYPE:
+	if game.reward_stage != game.REWARD_STAGE_TYPE and game.reward_stage != game.REWARD_STAGE_RANDOM_EVENT:
 		result.append({
 			"type": "back_reward",
 			"label": "返回上一层奖励选择",
@@ -752,7 +650,7 @@ func evaluate_current_state() -> float:
 	var score := 1000.0 * total / target
 	score += float(public.get("gold", 0)) * 1.5
 	score += float(public.get("slime_count", 0)) * 3.0
-	score += float(GameData.MAX_ROUNDS - int(public.get("current_round", GameData.MAX_ROUNDS))) * 8.0
+	score += float(int(public.get("max_rounds", GameData.MAX_ROUNDS)) - int(public.get("current_round", GameData.MAX_ROUNDS))) * 8.0
 	for slime in public.get("slimes", []):
 		if typeof(slime) != TYPE_DICTIONARY:
 			continue
@@ -779,82 +677,11 @@ func state_hash() -> String:
 	var canonical := export_state().duplicate(true)
 	canonical.erase("event_log")
 	canonical.erase("result_text")
-	return str(stable_string(canonical).hash())
-
-
-func stable_string(value) -> String:
-	match typeof(value):
-		TYPE_DICTIONARY:
-			var keys: Array = value.keys()
-			keys.sort()
-			var pieces := PackedStringArray()
-			for key in keys:
-				pieces.append("%s:%s" % [JSON.stringify(str(key)), stable_string(value[key])])
-			return "{%s}" % ",".join(pieces)
-		TYPE_ARRAY:
-			var pieces := PackedStringArray()
-			for item in value:
-				pieces.append(stable_string(item))
-			return "[%s]" % ",".join(pieces)
-		TYPE_STRING:
-			return JSON.stringify(str(value))
-		TYPE_FLOAT:
-			return "%.6f" % float(value)
-		TYPE_INT:
-			return str(int(value))
-		TYPE_BOOL:
-			return "true" if bool(value) else "false"
-		TYPE_NIL:
-			return "null"
-	return JSON.stringify(value)
+	return str(GameSerializer.stable_string(canonical).hash())
 
 
 func export_state() -> Dictionary:
-	return {
-		"current_round": game.current_round,
-		"current_battle_index": game.current_battle_index,
-		"target_size": game.target_size,
-		"rng_state": game.rng.state,
-		"round_hazards": game.round_hazards.duplicate(),
-		"plays_this_round": game.plays_this_round,
-		"slimes_died_this_round": game.slimes_died_this_round,
-		"max_plays_this_round": game.max_plays_this_round,
-		"skip_status_next": game.skip_status_next,
-		"game_over": game.game_over,
-		"gold": game.gold,
-		"awaiting_reward": game.awaiting_reward,
-		"reward_stage": game.reward_stage,
-		"reward_context_battle_number": game.reward_context_battle_number,
-		"reward_context_event_group": game.reward_context_event_group,
-		"reward_context_tag": game.reward_context_tag,
-		"reward_choices": game.reward_choices.duplicate(true),
-		"noncombat_events_remaining": game.noncombat_events_remaining,
-		"starting_slime_size_bonus": game.starting_slime_size_bonus,
-		"starting_slime_statuses": game.starting_slime_statuses.duplicate(true),
-		"shop_remove_count": game.shop_remove_count,
-		"shop_refresh_count": game.shop_refresh_count,
-		"shop_choices": game.shop_choices.duplicate(true),
-		"run_deck": game.run_deck.duplicate(),
-		"upgraded_card_defs": game.upgraded_card_defs.duplicate(true),
-		"upgraded_card_serial": game.upgraded_card_serial,
-		"next_slime_id": game.next_slime_id,
-		"selected_slime_id": game.selected_slime_id,
-		"upcoming_negative": game.upcoming_negative,
-		"deck": game.deck.duplicate(),
-		"hand": hand_names(),
-		"discard": game.discard.duplicate(),
-		"negative_deck": game.negative_deck.duplicate(),
-		"slimes": public_slimes(),
-		"event_log": game.event_log.duplicate(),
-		"result_text": game.result_label.text,
-	}
-
-
-func hand_names() -> Array:
-	var result: Array = []
-	for card in game.hand:
-		result.append(str(card["name"]))
-	return result
+	return GameSerializer.export_state(game)
 
 
 func load_state(path: String) -> Dictionary:
@@ -870,117 +697,11 @@ func load_state(path: String) -> Dictionary:
 
 
 func import_state(state: Dictionary) -> Dictionary:
-	game.current_round = int(state.get("current_round", game.current_round))
-	game.current_battle_index = int(state.get("current_battle_index", game.current_battle_index))
-	game.target_size = float(state.get("target_size", game.target_size))
-	if state.has("rng_state"):
-		game.rng.state = int(state["rng_state"])
-	game.round_hazards = string_array(state.get("round_hazards", game.round_hazards))
-	game.plays_this_round = int(state.get("plays_this_round", game.plays_this_round))
-	game.slimes_died_this_round = int(state.get("slimes_died_this_round", game.slimes_died_this_round))
-	game.max_plays_this_round = int(state.get("max_plays_this_round", game.max_plays_this_round))
-	game.skip_status_next = bool(state.get("skip_status_next", game.skip_status_next))
-	game.game_over = bool(state.get("game_over", game.game_over))
-	game.gold = int(state.get("gold", game.gold))
-	game.awaiting_reward = bool(state.get("awaiting_reward", game.awaiting_reward))
-	game.reward_stage = str(state.get("reward_stage", game.reward_stage))
-	game.reward_context_battle_number = int(state.get("reward_context_battle_number", game.reward_context_battle_number))
-	game.reward_context_tag = str(state.get("reward_context_tag", game.reward_context_tag))
-	game.reward_choices = reward_choices_from_state(state.get("reward_choices", game.reward_choices))
-	game.noncombat_events_remaining = int(state.get("noncombat_events_remaining", game.noncombat_events_remaining))
-	var fallback_event_index: int = game.NONCOMBAT_EVENTS_AFTER_BATTLE - game.noncombat_events_remaining + 1
-	var fallback_event_group: int = game._reward_event_group_for_index(fallback_event_index) if game.awaiting_reward else game.REWARD_EVENT_GROUP_NONE
-	game.reward_context_event_group = int(state.get("reward_context_event_group", fallback_event_group))
-	game.starting_slime_size_bonus = float(state.get("starting_slime_size_bonus", game.starting_slime_size_bonus))
-	game.starting_slime_statuses = status_dictionary(state.get("starting_slime_statuses", game.starting_slime_statuses))
-	game.shop_remove_count = int(state.get("shop_remove_count", game.shop_remove_count))
-	game.shop_refresh_count = int(state.get("shop_refresh_count", game.shop_refresh_count))
-	game.shop_choices = reward_choices_from_state(state.get("shop_choices", game.shop_choices))
-	game.run_deck = string_array(state.get("run_deck", game.run_deck))
-	if game.run_deck.is_empty():
-		game.run_deck = GameData.starting_deck()
-	game.upgraded_card_defs.clear()
-	var raw_upgraded = state.get("upgraded_card_defs", {})
-	if typeof(raw_upgraded) == TYPE_DICTIONARY:
-		for card_name in raw_upgraded.keys():
-			var raw_card = raw_upgraded[card_name]
-			if typeof(raw_card) != TYPE_DICTIONARY:
-				continue
-			var card_def: Dictionary = raw_card.duplicate(true)
-			game.upgraded_card_defs[str(card_name)] = card_def
-			game.card_defs[str(card_name)] = card_def
-	game.upgraded_card_serial = int(state.get("upgraded_card_serial", game.upgraded_card_serial))
-	game.next_slime_id = int(state.get("next_slime_id", game.next_slime_id))
-	game.selected_slime_id = int(state.get("selected_slime_id", game.selected_slime_id))
-	game.upcoming_negative = str(state.get("upcoming_negative", game.upcoming_negative))
-
-	game.deck = string_array(state.get("deck", game.deck))
-	game.discard = string_array(state.get("discard", game.discard))
-	game.negative_deck = string_array(state.get("negative_deck", game.negative_deck))
-
-	game.hand.clear()
-	for card_name in string_array(state.get("hand", [])):
-		game._add_card_to_hand(card_name)
-
-	game.slimes.clear()
-	var raw_slimes = state.get("slimes", [])
-	if typeof(raw_slimes) == TYPE_ARRAY:
-		for raw_slime in raw_slimes:
-			if typeof(raw_slime) != TYPE_DICTIONARY:
-				continue
-			game.slimes.append({
-				"id": int(raw_slime.get("id", 0)),
-				"size": float(raw_slime.get("size", 0.0)),
-				"statuses": status_dictionary(raw_slime.get("statuses", {})),
-				"inspiration_cooldown": int(raw_slime.get("inspiration_cooldown", 0)),
-			})
-
-	game.event_log = string_array(state.get("event_log", game.event_log))
-	game.result_label.text = str(state.get("result_text", game.result_label.text))
-	if not game.awaiting_reward and not game.game_over:
-		game.result_label.text = ""
-	game._refresh_all()
-	return {"ok": true, "error": ""}
-
-
-func string_array(raw) -> Array:
-	var result: Array = []
-	if typeof(raw) != TYPE_ARRAY:
-		return result
-	for item in raw:
-		result.append(str(item))
-	return result
-
-
-func reward_choices_from_state(raw) -> Array:
-	var result: Array = []
-	if typeof(raw) != TYPE_ARRAY:
-		return result
-	for item in raw:
-		if typeof(item) == TYPE_DICTIONARY:
-			result.append(item.duplicate(true))
-		else:
-			result.append(str(item))
-	return result
-
-
-func status_dictionary(raw) -> Dictionary:
-	var result := {}
-	if typeof(raw) != TYPE_DICTIONARY:
-		return result
-	for status in raw.keys():
-		var level := int(raw[status])
-		if level > 0:
-			result[str(status)] = level
-	return result
+	return GameSerializer.import_state(game, state)
 
 
 func save_state(path: String) -> Dictionary:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return {"ok": false, "error": "failed to open state file for writing: %s" % path}
-	file.store_string(JSON.stringify(export_state(), "\t"))
-	return {"ok": true, "error": ""}
+	return GameSerializer.save_state(game, path)
 
 
 func emit(payload: Dictionary) -> void:

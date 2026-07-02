@@ -83,7 +83,7 @@ static func add_status(game, slime: Dictionary, status: String, amount: int = 1)
 static func draw_cards(game, count: int) -> int:
 	if game == null:
 		return 0
-	return game._draw_cards_to_hand(count)
+	return game._draw_cards_to_hand(count, game.DRAW_SOURCE_CARD_EFFECT)
 
 
 static func destroy_slime(game, slime: Dictionary, sacrifice_multiplier: int = 1) -> bool:
