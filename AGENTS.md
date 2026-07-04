@@ -1,32 +1,46 @@
+
+Spend time on thinking; you do not need to use the commentary channel to report progress to me.
+DO NOT send optional commentary
+
 # Repository Guidelines
 
 ## Project Structure & Module Organization
 
-This repository is a Godot 4.6 prototype for a deterministic card puzzle game. The Godot project lives in `godot_game/`, with `project.godot` and `main.tscn` at the project root. Core scripts are under `godot_game/scripts/`: `main.gd` owns the main UI/game loop, `game_data.gd` holds card and deck data, `agent_api.gd` exposes the headless API, and `slime_theme.gd` centralizes UI styling. Root-level design/data files include `core.md`, `card.csv`, `debuff.csv`, `map.md`, `droprate.md`, `timeline.md`, and `field.md`. Use `feed/` for playtest reports and agent run notes.
+This repository contains Godot 4.6 card puzzle prototypes. The main GDScript project is in `godot_game/`, with scripts under `godot_game/scripts/` and tests under `godot_game/scripts/tests/`. Core gameplay lives in `scripts/core/`; `agent_api.gd` exposes the headless API and `slime_theme.gd` centralizes UI styling.
+
+The C# Godot project lives in `godot_csharp/`, with scenes in `godot_csharp/scenes/` and code grouped under `godot_csharp/scripts/` such as `Flow/`, `Actions/`, `Runtime/`, `UI/`, and `Tests/`. Root files including `card.csv`, `debuff.csv`, `core.md`, `map.md`, `droprate.md`, and `timeline.md` are design and data references. Use `tools/` for CLI automation.
 
 ## Build, Test, and Development Commands
 
-- `godot --path godot_game` launches the playable GUI prototype.
-- `godot --headless --path godot_game -- --self-test` runs the built-in smoke test; expect `SLIME_ROUND_DEMO_SMOKE_OK`.
-- `python3 tools/slime_api.py new --seed=42` starts a deterministic headless session.
-- `python3 tools/slime_api.py state`, `play <card>`, `end`, and `run actions.json` inspect or drive the game through the API.
+- `godot --path godot_game` launches the GDScript prototype.
+- `godot --headless --path godot_game -- --self-test` runs the GDScript smoke test; expect `SLIME_ROUND_DEMO_SMOKE_OK`.
+- `python3 tools/slime_api.py new --seed=42` starts a deterministic API session.
+- `python3 tools/slime_api.py state`, `play <card>`, `end`, and `run actions.json` inspect or drive that session.
+- `godot --path godot_csharp` launches the C# prototype.
+- `godot --headless --path godot_csharp -- --self-test` runs C# tests; expect `SLIME_CSHARP_SELF_TEST_OK`.
 
-There is no package install step or compiled build artifact in the current repo.
+There is no package install step or generated build artifact.
 
 ## Coding Style & Naming Conventions
 
-Use idiomatic GDScript with tab indentation, `snake_case` functions and variables, and uppercase constants. Keep gameplay text, card names, status names, and logs in Chinese; keep code identifiers and the API protocol in English. Preserve deterministic behavior by using seeded game state instead of untracked randomness. Python tooling in `tools/` uses 4-space indentation, type hints, `argparse`, and `pathlib`.
+Use idiomatic GDScript with tab indentation, `snake_case` functions and variables, and uppercase constants. C# uses nullable-enabled .NET style, `PascalCase` types and members, and namespaces under `SlimeBottle`.
 
-When changing card rules, update the relevant script data and the matching root documentation or CSV files.
+Keep gameplay text, card names, statuses, and logs in Chinese. Keep identifiers, file names, and the API protocol in English. Preserve determinism with seeded game state instead of untracked randomness.
+
+For UI architecture, keep `.tscn` files responsible for presentation, structure, and configuration; keep scripts responsible for logic, state, and algorithms. Do not hand-edit Godot `.uid` metadata.
 
 ## Testing Guidelines
 
-Run the Godot self-test before handing off gameplay or rules changes. For API changes, verify at least one deterministic CLI flow with `tools/slime_api.py` and a fixed `--seed`. Record exploratory balance/playtest notes in `feed/`, using patterns such as `playtest_seed42.md` or `agent-a-seed-101.md`.
+Run the relevant Godot self-test before handing off gameplay, rules, serialization, or API changes. For API work, also verify one fixed-seed CLI flow, for example `python3 tools/slime_api.py new --seed=42`.
+
+When changing card rules or data, update both the script/database source and matching root documentation or CSV files. Record meaningful exploratory balance notes in `feed/` if adding playtest reports.
 
 ## Commit & Pull Request Guidelines
 
-The current Git history is too small to define a project-specific convention. Use concise imperative commit messages, for example `Add reward selection smoke test`. Pull requests should include a short summary, gameplay or rule impact, validation commands and results, and screenshots or short clips for visible UI changes. Link related issues or design notes when applicable.
+Git history is minimal, so use concise imperative commit messages such as `Add reward selection smoke test`. Pull requests should include a summary, gameplay or rule impact, validation commands and results, and screenshots or clips for visible UI changes. Link related issues or design notes when applicable.
 
 ## Agent-Specific Instructions
 
-Read `CLAUDE.md` before larger changes; it documents the current architecture, commands, and game flow. Do not hand-edit Godot `.uid` metadata unless the editor generated the change. Avoid committing temporary API session files from `/tmp`; pass `--session` when preserving local experiments.
+Avoid committing temporary API session files from `/tmp`; pass `--session` when preserving local experiments. Keep changes scoped and avoid unrelated refactors.
+
+## MVC（模型-视图-控制器） 或 数据驱动 的理念：.tscn 负责“表现、结构与配置”，而 .cs 负责“逻辑、状态与算法”

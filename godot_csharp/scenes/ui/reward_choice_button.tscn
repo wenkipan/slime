@@ -1,0 +1,53 @@
+[gd_scene load_steps=4 format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reward"]
+bg_color = Color(0.121569, 0.215686, 0.282353, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.223529, 0.329412, 0.431373, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reward_hover"]
+bg_color = Color(0.176471, 0.262745, 0.345098, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.956863, 0.788235, 0.364706, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reward_pressed"]
+bg_color = Color(0.0470588, 0.0941176, 0.133333, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.980392, 0.996078, 0.980392, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="RewardChoiceButton" type="Button"]
+custom_minimum_size = Vector2(232, 148)
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.996078, 0.85098, 1)
+theme_override_colors/font_pressed_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_reward")
+theme_override_styles/hover = SubResource("StyleBoxFlat_reward_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_reward_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_reward")
+text = "奖励"
+alignment = 0
+autowrap_mode = 3
+

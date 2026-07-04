@@ -1,0 +1,63 @@
+[gd_scene format=3 uid="uid://drfo62xhrwtab"]
+
+[ext_resource type="Script" uid="uid://bptkliimov437" path="res://scripts/UI/BottleField.cs" id="1_bottle_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/slime_button.tscn" id="2_slime_button"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bottle"]
+bg_color = Color(0.105882, 0.207843, 0.219608, 0.38)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.780392, 0.913725, 0.929412, 0.38)
+corner_radius_top_left = 190
+corner_radius_top_right = 42
+corner_radius_bottom_right = 42
+corner_radius_bottom_left = 190
+shadow_color = Color(0, 0, 0, 0.62)
+shadow_size = 28
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_liquid"]
+bg_color = Color(0.317647, 0.611765, 0.168627, 0.28)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.486275, 0.85098, 0.286275, 0.28)
+corner_radius_top_left = 70
+corner_radius_top_right = 70
+corner_radius_bottom_right = 120
+corner_radius_bottom_left = 120
+
+[node name="BottleField" type="Control" unique_id=193158102]
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("1_bottle_script")
+SlimeButtonScene = ExtResource("2_slime_button")
+
+[node name="BottleShell" type="PanelContainer" parent="." unique_id=1856665226]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 12.0
+offset_right = -8.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bottle")
+
+[node name="Liquid" type="PanelContainer" parent="BottleShell" unique_id=471300251]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_liquid")
+
+[node name="SlimeContainer" type="Control" parent="." unique_id=1421547698]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

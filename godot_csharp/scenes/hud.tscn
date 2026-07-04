@@ -1,0 +1,133 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stat"]
+bg_color = Color(0.0705882, 0.141176, 0.196078, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.168627, 0.25098, 0.321569, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
+bg_color = Color(0.121569, 0.215686, 0.282353, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.223529, 0.329412, 0.431373, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_hover"]
+bg_color = Color(0.176471, 0.262745, 0.345098, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.956863, 0.788235, 0.364706, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
+bg_color = Color(0.0470588, 0.0941176, 0.133333, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.980392, 0.996078, 0.980392, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="Hud" type="HBoxContainer"]
+custom_minimum_size = Vector2(0, 58)
+theme_override_constants/separation = 16
+
+[node name="TitleBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Title" type="Label" parent="TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_font_sizes/font_size = 26
+text = "瓶中的史莱姆 C#"
+
+[node name="ObjectiveLabel" type="Label" parent="TitleBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
+theme_override_font_sizes/font_size = 13
+text = "点击手牌后选择所需目标；无目标牌会立即打出。"
+autowrap_mode = 3
+
+[node name="PressureLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_stat")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoundLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_stat")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PileLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_stat")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GoldLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.788235, 0.364706, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_stat")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DeckButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 42)
+layout_mode = 2
+tooltip_text = "查看当前卡组全部卡牌"
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+text = "卡组"
+
+[node name="RestartButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 42)
+layout_mode = 2
+tooltip_text = "以固定 seed=42 重新开始"
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+text = "重新实验"

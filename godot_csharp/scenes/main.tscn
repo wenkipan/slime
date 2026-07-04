@@ -1,0 +1,116 @@
+[gd_scene format=3 uid="uid://d1bq4ynx0pshr"]
+
+[ext_resource type="Script" uid="uid://bjgw6mqi275k3" path="res://scripts/UI/Main.cs" id="1_main"]
+[ext_resource type="PackedScene" uid="uid://wtl1g514ei4h" path="res://scenes/ui/top_goal_bar.tscn" id="4_goal"]
+[ext_resource type="PackedScene" path="res://scenes/ui/top_actions.tscn" id="5_actions"]
+[ext_resource type="PackedScene" uid="uid://drfo62xhrwtab" path="res://scenes/ui/bottle_field.tscn" id="6_bottle"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hazard_panel.tscn" id="7_hazard"]
+[ext_resource type="PackedScene" uid="uid://wvng8qlowrav" path="res://scenes/ui/slime_inspector.tscn" id="8_inspector"]
+[ext_resource type="PackedScene" uid="uid://j0tntfwdh0lb" path="res://scenes/ui/hand_panel.tscn" id="9_hand"]
+[ext_resource type="PackedScene" path="res://scenes/ui/modal_overlays.tscn" id="11_overlays"]
+[ext_resource type="Script" uid="uid://chdylj70kmm2d" path="res://scripts/UI/DisplaySettingsManager.cs" id="12_display_settings"]
+[ext_resource type="Script" path="res://scripts/UI/TargetingLayer.cs" id="13_targeting"]
+
+[node name="SlimeBottleCSharp" type="Control" unique_id=909345778]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="DisplaySettings" type="Node" parent="." unique_id=909757437]
+unique_name_in_owner = true
+script = ExtResource("12_display_settings")
+
+[node name="Background" type="ColorRect" parent="." unique_id=4428836]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0156863, 0.0431373, 0.054902, 1)
+
+[node name="WorkbenchShade" type="ColorRect" parent="." unique_id=1463150049]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -280.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.0470588, 0.0352941, 0.027451, 0.62)
+
+[node name="Stage" type="VBoxContainer" parent="." unique_id=31464405]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="MainPlayArea" type="HBoxContainer" parent="Stage" unique_id=929627232]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="CenterPanel" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=1608560245]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="TopGoalBar" parent="Stage/MainPlayArea/CenterPanel" unique_id=745977788 instance=ExtResource("4_goal")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="BottleField" parent="Stage/MainPlayArea/CenterPanel" unique_id=2060649304 instance=ExtResource("6_bottle")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RightPanel" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=583015298]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TopActions" parent="Stage/MainPlayArea/RightPanel" unique_id=1204449562 instance=ExtResource("5_actions")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HazardPanel" parent="Stage/MainPlayArea/RightPanel" unique_id=1498032227 instance=ExtResource("7_hazard")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SlimeInspector" parent="Stage/MainPlayArea/RightPanel" unique_id=1842735023 instance=ExtResource("8_inspector")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+
+[node name="HandPanel" parent="Stage" unique_id=1151046425 instance=ExtResource("9_hand")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+
+[node name="TargetingLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("13_targeting")
+
+[node name="Overlays" parent="." unique_id=801574456 instance=ExtResource("11_overlays")]
+unique_name_in_owner = true
+layout_mode = 1

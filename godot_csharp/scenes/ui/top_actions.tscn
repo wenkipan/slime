@@ -1,0 +1,99 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/TopActions.cs" id="1_actions_script"]
+
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tool"]
+bg_color = Color(0.0627451, 0.101961, 0.109804, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.443137, 0.545098, 0.537255, 0.45)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tool_hover"]
+bg_color = Color(0.0980392, 0.156863, 0.145098, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.615686, 0.85098, 0.431373, 0.75)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tool_pressed"]
+bg_color = Color(0.0313726, 0.0627451, 0.0666667, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.921569, 0.894118, 0.67451, 0.9)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[node name="TopActions" type="HBoxContainer"]
+script = ExtResource("1_actions_script")
+theme_override_constants/separation = 14
+
+[node name="ResourceSummaryButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 58)
+layout_mode = 2
+tooltip_text = "金币 0"
+theme_override_colors/font_color = Color(0.956863, 0.788235, 0.364706, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.945098, 0.764706, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_tool")
+theme_override_styles/hover = SubResource("StyleBoxFlat_tool_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_tool_pressed")
+text = "$0"
+
+[node name="DeckButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 58)
+layout_mode = 2
+tooltip_text = "查看当前卡组全部卡牌"
+theme_override_colors/font_color = Color(0.890196, 0.839216, 0.67451, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.945098, 0.764706, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_tool")
+theme_override_styles/hover = SubResource("StyleBoxFlat_tool_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_tool_pressed")
+text = "卡"
+
+; [node name="RestartButton" type="Button" parent="."]
+; unique_name_in_owner = true
+; custom_minimum_size = Vector2(58, 58)
+; layout_mode = 2
+; tooltip_text = "以固定 seed=42 重新开始"
+; theme_override_colors/font_color = Color(0.890196, 0.839216, 0.67451, 1)
+; theme_override_colors/font_hover_color = Color(0.956863, 0.945098, 0.764706, 1)
+; theme_override_font_sizes/font_size = 19
+; theme_override_styles/normal = SubResource("StyleBoxFlat_tool")
+; theme_override_styles/hover = SubResource("StyleBoxFlat_tool_hover")
+; theme_override_styles/pressed = SubResource("StyleBoxFlat_tool_pressed")
+; text = "瓶"
+
+[node name="SettingsButton" type="Button" parent="."]
+custom_minimum_size = Vector2(58, 58)
+layout_mode = 2
+disabled = true
+tooltip_text = "设置入口预留"
+theme_override_colors/font_color = Color(0.890196, 0.839216, 0.67451, 0.65)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_tool")
+theme_override_styles/hover = SubResource("StyleBoxFlat_tool_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_tool_pressed")
+text = "设"

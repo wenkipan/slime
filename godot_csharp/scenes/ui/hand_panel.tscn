@@ -1,0 +1,152 @@
+[gd_scene format=3 uid="uid://j0tntfwdh0lb"]
+
+[ext_resource type="Script" uid="uid://dfmaej6ke31iv" path="res://scripts/UI/HandPanel.cs" id="1_hand_script"]
+[ext_resource type="Script" uid="uid://0qjs57xtpxpq" path="res://scripts/UI/HandLayoutManager.cs" id="2_layout_manager_script"]
+[ext_resource type="PackedScene" uid="uid://jpn5f3kbngeq" path="res://scenes/ui/card_ui.tscn" id="3_card_ui"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pile"]
+bg_color = Color(0.0392157, 0.0745098, 0.0784314, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.360784, 0.486275, 0.482353, 0.58)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
+bg_color = Color(0.027451, 0.0470588, 0.0509804, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.980392, 0.996078, 0.980392, 0.9)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pile_hover"]
+bg_color = Color(0.0705882, 0.121569, 0.117647, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.956863, 0.788235, 0.364706, 0.82)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_end"]
+bg_color = Color(0.164706, 0.4, 0.145098, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.431373, 0.788235, 0.298039, 0.7)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0.243137, 0.8, 0.266667, 0.24)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_end_hover"]
+bg_color = Color(0.211765, 0.505882, 0.188235, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.662745, 0.92549, 0.403922, 0.9)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0.243137, 0.8, 0.266667, 0.32)
+shadow_size = 14
+
+[node name="HandPanel" type="Control" unique_id=1970127046]
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("1_hand_script")
+CardScene = ExtResource("3_card_ui")
+
+[node name="Row" type="HBoxContainer" parent="." unique_id=1492019945]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="DrawPileButton" type="Button" parent="Row" unique_id=341306948]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+size_flags_vertical = 8
+tooltip_text = "查看抽牌堆"
+theme_override_colors/font_color = Color(0.760784, 0.760784, 0.709804, 1)
+theme_override_colors/font_hover_color = Color(0.913725, 0.898039, 0.690196, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_pile")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pile_hover")
+text = "抽牌堆
+0"
+autowrap_mode = 3
+
+[node name="CardsArea" type="VBoxContainer" parent="Row" unique_id=1513978107]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="HandContainer" type="Control" parent="Row/CardsArea" unique_id=852241554]
+unique_name_in_owner = true
+clip_contents = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2_layout_manager_script")
+StackVisibleWidthRatio = 0.6
+RestViewportHeightRatio = 0.20
+HoverViewportHeightRatio = 0.33
+ArcHeight = 12.0
+MaxRotationAngle = 7.0
+BottomInset = 4.0
+HoverPadding = 16.0
+
+[node name="EndRoundButton" type="Button" parent="Row" unique_id=1145279482]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 60)
+layout_mode = 2
+size_flags_vertical = 0
+tooltip_text = "弃掉剩余手牌，进入负面卡阶段"
+theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.996078, 0.85098, 1)
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("StyleBoxFlat_end")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_end_hover")
+text = "结束回合"
+
+[node name="DiscardPileButton" type="Button" parent="Row" unique_id=491540136]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+size_flags_vertical = 8
+tooltip_text = "查看弃牌堆"
+theme_override_colors/font_color = Color(0.760784, 0.760784, 0.709804, 1)
+theme_override_colors/font_hover_color = Color(0.913725, 0.898039, 0.690196, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_pile")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pile_hover")
+text = "弃牌堆
+0"
+autowrap_mode = 3
