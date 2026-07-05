@@ -120,8 +120,8 @@ public partial class CardUI : Control
 
 		selected.BorderColor = new Color(0.46f, 1.0f, 0.84f, 1.0f);
 		selected.ShadowColor = new Color(0.10f, 0.95f, 0.80f, 0.42f);
-		selected.ShadowSize = 18;
-		selected.SetBorderWidthAll(4);
+		selected.ShadowSize = 36;
+		selected.SetBorderWidthAll(8);
 		return selected;
 	}
 }

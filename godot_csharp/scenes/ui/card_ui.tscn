@@ -4,26 +4,26 @@
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
 bg_color = Color(0.12549, 0.176471, 0.227451, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
 border_color = Color(0.247059, 0.356863, 0.454902, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_shield"]
 bg_color = Color(0, 0, 0, 0)
 draw_center = false
 
 [node name="CardUI" type="Control" unique_id=1718347202]
-custom_minimum_size = Vector2(178, 246)
+custom_minimum_size = Vector2(356, 492)
 layout_mode = 3
 anchors_preset = 0
-offset_right = 178.0
-offset_bottom = 246.0
+offset_right = 356.0
+offset_bottom = 492.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_card_ui_script")
@@ -40,14 +40,14 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 
 [node name="Margin" type="MarginContainer" parent="CardBackground" unique_id=1362374431]
 layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
 
 [node name="Box" type="VBoxContainer" parent="CardBackground/Margin" unique_id=1916071161]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="CardBackground/Margin/Box" unique_id=1314058219]
 layout_mode = 2
@@ -60,26 +60,26 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 24
 text = "分裂"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="Spacer_Middle" type="Control" parent="CardBackground/Margin/Box" unique_id=2004174890]
-custom_minimum_size = Vector2(0, 10)
+custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 
 [node name="NameLabel" type="Label" parent="CardBackground/Margin/Box" unique_id=2136786109]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 36
 text = "分裂"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Spacer_Middle2" type="Control" parent="CardBackground/Margin/Box" unique_id=745746851]
-custom_minimum_size = Vector2(0, 8)
+custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
 
 [node name="DescLabel" type="RichTextLabel" parent="CardBackground/Margin/Box" unique_id=380412363]
@@ -88,7 +88,7 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 theme_override_colors/default_color = Color(0.760784, 0.760784, 0.709804, 1)
-theme_override_font_sizes/normal_font_size = 13
+theme_override_font_sizes/normal_font_size = 26
 bbcode_enabled = true
 text = "史莱姆分裂。"
 fit_content = true
