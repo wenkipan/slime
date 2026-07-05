@@ -47,7 +47,7 @@ public partial class HandPanel : Control, IUiPanel
 		if (pendingCard != null)
 		{
 			_endRoundButton.Text = "取消选择";
-			_endRoundButton.TooltipText = $"取消 {pendingCard.Name} 的目标选择（已选 {_main.PendingTargets.Count}/{Main.CardTargetsNeeded(pendingCard)}）";
+			_endRoundButton.TooltipText = $"取消 {pendingCard.Name} 的目标选择（右键也可取消，已选 {_main.PendingTargets.Count}/{Main.CardTargetsNeeded(pendingCard)}）";
 			_endRoundButton.Disabled = state.GameOver;
 		}
 		else
@@ -73,6 +73,7 @@ public partial class HandPanel : Control, IUiPanel
 				_handLayoutManager.AddChild(cardNode);
 
 				cardNode.CardHovered += _handLayoutManager.OnCardHovered;
+				cardNode.CardHovered += OnCardTooltipHovered;
 				cardNode.CardButtonDown += _handLayoutManager.OnCardButtonDown;
 				cardNode.CardButtonUp += _handLayoutManager.OnCardButtonUp;
 				cardNode.CardPressed += (c) => _main.OnCardPressed(c.CardInstanceId);
@@ -81,7 +82,7 @@ public partial class HandPanel : Control, IUiPanel
 			cardNode.HandIndex = index;
 			_handLayoutManager.MoveChild(cardNode, index);
 
-			cardNode.Setup(card, isPending, disabled);
+			cardNode.Setup(card, isPending, disabled, KeywordGlossary.AppendCardTooltip(_main.CardTooltip(card), card.Definition));
 		}
 
 		foreach (var (instanceId, cardNode) in _cardsByInstanceId.ToArray())
@@ -102,6 +103,14 @@ public partial class HandPanel : Control, IUiPanel
 		return _cardsByInstanceId.TryGetValue(instanceId, out var cardNode)
 			? cardNode.AimOriginGlobalPosition()
 			: null;
+	}
+
+	private void OnCardTooltipHovered(CardUI card, bool isHovered)
+	{
+		if (isHovered)
+			_main.ShowKeywordTooltip(card, card.HoverTooltipText, true);
+		else
+			_main.HideKeywordTooltip(card);
 	}
 
 	private void RefreshPileButtons(GameState state)

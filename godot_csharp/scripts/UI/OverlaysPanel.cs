@@ -130,7 +130,7 @@ public partial class OverlaysPanel : Control, IUiPanel
 	{
 		var button = DeckCardButtonScene.Instantiate<Button>();
 		button.Text = $"{card.Name}\n{Main.CardTargetLabel(card.TargetMode)}\n{card.Description}";
-		button.TooltipText = $"{card.Name}\n{card.Description}\ntag：{Main.TagsText(card)}";
+		button.TooltipText = KeywordGlossary.AppendCardTooltip($"{card.Name}\n{card.Description}\ntag：{Main.TagsText(card)}", card);
 		button.Disabled = true;
 		return button;
 	}
@@ -187,7 +187,8 @@ public partial class OverlaysPanel : Control, IUiPanel
 			if (!string.IsNullOrWhiteSpace(tags))
 				lines.Add($"tag：{tags}");
 		}
-		return string.Join("\n", lines);
+		var text = string.Join("\n", lines);
+		return choice.Card == null ? text : KeywordGlossary.AppendCardTooltip(text, choice.Card);
 	}
 
 	private static bool RewardChoiceIsActionable(GameState state, RewardChoice choice)

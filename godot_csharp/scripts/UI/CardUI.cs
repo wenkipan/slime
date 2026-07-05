@@ -21,8 +21,10 @@ public partial class CardUI : Control
 	public float TargetRotation { get; set; }
 	public Vector2 TargetScale { get; set; } = Vector2.One;
 	public int HandIndex { get; set; }
+	public string HoverTooltipText { get; private set; } = "";
 
 	public int CardInstanceId { get; private set; } = -1;
+	private bool _isDisabled;
 	private bool _hasLayoutTarget;
 
 	public override void _Ready()
@@ -37,9 +39,21 @@ public partial class CardUI : Control
 
 		_clickShield.MouseEntered += () => EmitSignal(SignalName.CardHovered, this, true);
 		_clickShield.MouseExited += () => EmitSignal(SignalName.CardHovered, this, false);
-		_clickShield.ButtonDown += () => EmitSignal(SignalName.CardButtonDown, this);
-		_clickShield.ButtonUp += () => EmitSignal(SignalName.CardButtonUp, this);
-		_clickShield.Pressed += () => EmitSignal(SignalName.CardPressed, this);
+		_clickShield.ButtonDown += () =>
+		{
+			if (!_isDisabled)
+				EmitSignal(SignalName.CardButtonDown, this);
+		};
+		_clickShield.ButtonUp += () =>
+		{
+			if (!_isDisabled)
+				EmitSignal(SignalName.CardButtonUp, this);
+		};
+		_clickShield.Pressed += () =>
+		{
+			if (!_isDisabled)
+				EmitSignal(SignalName.CardPressed, this);
+		};
 
 		// 设置 Pivot 为底部中央，让堆叠偏转和悬停拉直时卡牌底部相对稳定
 		PivotOffset = new Vector2(Size.X / 2.0f, Size.Y);
@@ -82,15 +96,19 @@ public partial class CardUI : Control
 		_clickShield.OffsetBottom = clampedHeight;
 	}
 
-	public void Setup(CardInstance card, bool isPending, bool disabled)
+	public void Setup(CardInstance card, bool isPending, bool disabled, string tooltipText)
 	{
 		CardInstanceId = card.InstanceId;
+		HoverTooltipText = tooltipText;
 
 		_typeLabel.Text = Main.CardTypeName(card.Definition);
 		_nameLabel.Text = card.Name;
 		_descLabel.Text = card.Definition.Description;
 
-		_clickShield.Disabled = disabled;
+		_isDisabled = disabled;
+		_clickShield.Disabled = false;
+		_clickShield.TooltipText = "";
+		_clickShield.MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		ApplyVisualState(isPending, disabled);
 	}
 

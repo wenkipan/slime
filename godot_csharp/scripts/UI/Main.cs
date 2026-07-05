@@ -84,6 +84,7 @@ public partial class Main : Control
 		}
 
 		BindView();
+		InitializeKeywordTooltipLayer();
 		Resized += ApplyResponsiveLayout;
 		ApplyResponsiveLayout();
 
@@ -115,6 +116,17 @@ public partial class Main : Control
 			GD.Print(ok ? "SLIME_CSHARP_UI_SMOKE_OK" : "SLIME_CSHARP_UI_SMOKE_FAIL");
 			GetTree().Quit(ok ? 0 : 1);
 		}
+	}
+
+	public override void _Input(InputEvent @event)
+	{
+		if (_pendingCardInstanceId < 0)
+			return;
+		if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+			return;
+
+		CancelPendingCard();
+		GetViewport().SetInputAsHandled();
 	}
 
 	public GameEngine CreateConfiguredEngine()
@@ -216,6 +228,7 @@ public partial class Main : Control
 		if (_engine == null)
 			return;
 
+		HideKeywordTooltip();
 		DropInvalidPendingCard();
 		var state = _engine.State;
 
@@ -284,9 +297,19 @@ public partial class Main : Control
 		var card = PendingCard();
 		if (card == null || _engine.State.FindSlime(slimeId) == null)
 			return;
-		if (_pendingTargets.Contains(slimeId))
+		var existingTargetIndex = _pendingTargets.IndexOf(slimeId);
+		if (existingTargetIndex >= 0)
 		{
-			_engine.Log("不能重复选择相同目标。");
+			if (existingTargetIndex != _pendingTargets.Count - 1)
+			{
+				_engine.Log("请先取消最后一个已选目标。");
+				return;
+			}
+
+			_pendingTargets.RemoveAt(existingTargetIndex);
+			var targetsNeededAfterCancel = CardTargetsNeeded(card);
+			_engine.Log($"已取消选择 #{slimeId}，还需 {targetsNeededAfterCancel - _pendingTargets.Count} 个目标。");
+			RefreshUi();
 			return;
 		}
 
@@ -357,6 +380,11 @@ public partial class Main : Control
 			Require(!_endRoundButton.Disabled, "结束回合按钮不应在首回合禁用。");
 
 			var firstCard = _handContainer.GetChildren().OfType<CardUI>().First();
+			Require(firstCard.HoverTooltipText.Contains("词条说明", StringComparison.Ordinal), "手牌悬停提示缺少词条说明。");
+			ShowKeywordTooltip(firstCard, firstCard.HoverTooltipText);
+			Require(_keywordTooltipPanel.Visible, "词条提示面板没有显示。");
+			HideKeywordTooltip(firstCard);
+
 			firstCard.GetNode<Button>("%ClickShield").EmitSignal(BaseButton.SignalName.Pressed);
 			if (_pendingCardInstanceId >= 0)
 			{
@@ -365,6 +393,26 @@ public partial class Main : Control
 			}
 			var engine = _engine ?? throw new InvalidOperationException("UI smoke test 需要已初始化的引擎。");
 			Require(engine.State.PlaysThisRound > 0, "手牌 pressed 信号没有推进出牌流程。");
+
+			var pairCard = engine.State.Hand.Cards.FirstOrDefault(card => CardTargetsNeeded(card) > 1 && !CardIsDisabled(engine.State, card));
+			if (pairCard != null)
+			{
+				OnCardPressed(pairCard.InstanceId);
+				Require(_pendingCardInstanceId == pairCard.InstanceId, "多目标卡牌没有进入目标选择。");
+
+				var firstSlimeId = engine.State.Slimes.OrderBy(slime => slime.Id).First().Id;
+				OnSlimePressed(firstSlimeId);
+				Require(_pendingTargets.Count == 1 && _pendingTargets[0] == firstSlimeId, "多目标卡牌首次目标选择失败。");
+
+				var selectedButton = _slimeContainer.GetChildren().OfType<Button>().First(button => button.Text.StartsWith("已选", StringComparison.Ordinal));
+				Require(selectedButton.GetThemeStylebox("normal") is StyleBoxFlat { ShadowSize: > 0 }, "已选目标没有光晕边框。");
+
+				OnSlimePressed(firstSlimeId);
+				Require(_pendingCardInstanceId == pairCard.InstanceId && _pendingTargets.Count == 0, "再次点击已选目标没有取消该目标。");
+
+				_Input(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true });
+				Require(_pendingCardInstanceId < 0 && _pendingTargets.Count == 0, "右键没有取消待出牌。");
+			}
 
 			_deckButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(_deckOverlay.Visible, "卡组按钮没有打开牌组弹窗。");

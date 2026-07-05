@@ -35,23 +35,35 @@ public partial class BottleField : Control, IUiPanel
 		}
 
 		var pendingCard = _main.PendingCard();
+		var pendingTargetCount = pendingCard != null ? Main.CardTargetsNeeded(pendingCard) : 0;
+		var isOrderedTargeting = pendingTargetCount > 1;
 		var orderedSlimes = state.Slimes.OrderBy(slime => slime.Id).ToList();
 		for (var index = 0; index < orderedSlimes.Count; index++)
 		{
 			var slime = orderedSlimes[index];
 			var slimeId = slime.Id;
 			var isInspectionSelected = pendingCard == null && state.SelectedSlimeId == slimeId;
-			var isPendingTarget = pendingCard != null && _main.PendingTargets.Contains(slimeId);
+			var pendingTargetIndex = pendingCard != null ? _main.PendingTargets.IndexOf(slimeId) : -1;
+			var isPendingTarget = pendingTargetIndex >= 0;
 			var letter = Main.SlimeLetter(index);
-			var prefix = isPendingTarget ? "已选 " : pendingCard != null ? "目标 " : isInspectionSelected ? "查看 " : "";
+			var prefix = isPendingTarget
+				? isOrderedTargeting ? $"已选{pendingTargetIndex + 1} " : "已选 "
+				: pendingCard != null ? "目标 " : isInspectionSelected ? "查看 " : "";
 			var button = SlimeButtonScene.Instantiate<Button>();
+			var tooltip = KeywordGlossary.AppendSlimeTooltip(SlimeTooltip(slime, pendingCard != null, isPendingTarget, pendingTargetIndex == _main.PendingTargets.Count - 1), slime);
 			button.Text = $"{prefix}{letter}   SIZE {Format(slime.Size)}\n{StatusText(slime)}";
-			button.TooltipText = SlimeTooltip(slime);
+			button.TooltipText = "";
 			button.Modulate = pendingCard == null || isPendingTarget
 				? Colors.White
 				: new Color(1.08f, 1.16f, 1.08f, 1.0f);
 			button.Disabled = state.GameOver || state.AwaitingReward;
 			PlaceSlimeButton(button, index, slime);
+			if (isOrderedTargeting && isPendingTarget)
+				ApplyPendingTargetGlow(button, pendingTargetIndex);
+			else if (isOrderedTargeting)
+				ApplyTargetCandidateGlow(button);
+			button.MouseEntered += () => _main.ShowKeywordTooltip(button, tooltip, true);
+			button.MouseExited += () => _main.HideKeywordTooltip(button);
 			button.Pressed += () => _main.OnSlimePressed(slimeId);
 			_slimeContainer.AddChild(button);
 		}
@@ -79,9 +91,50 @@ public partial class BottleField : Control, IUiPanel
 		return string.Join(" · ", slime.Statuses.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => $"{entry.Key}{entry.Value}"));
 	}
 
-	private static string SlimeTooltip(SlimeState slime)
+	private static void ApplyPendingTargetGlow(Button button, int targetIndex)
 	{
-		return $"史莱姆 #{slime.Id}\nsize {Format(slime.Size)}\n\n状态词条\n{StatusText(slime)}";
+		var accent = targetIndex == 0
+			? new Color(0.45f, 1.0f, 0.78f, 1.0f)
+			: new Color(0.95f, 0.82f, 0.38f, 1.0f);
+		var glow = targetIndex == 0
+			? new Color(0.18f, 0.98f, 0.72f, 0.46f)
+			: new Color(1.0f, 0.80f, 0.28f, 0.44f);
+
+		button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, 24));
+		button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent, glow, 30));
+		button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, 18));
+	}
+
+	private static void ApplyTargetCandidateGlow(Button button)
+	{
+		var accent = new Color(0.68f, 0.94f, 1.0f, 0.86f);
+		var glow = new Color(0.24f, 0.86f, 1.0f, 0.20f);
+
+		button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, 10));
+		button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent.Lightened(0.12f), glow, 18));
+		button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, 12));
+	}
+
+	private static StyleBox BuildGlowStyle(StyleBox source, Color borderColor, Color shadowColor, int shadowSize)
+	{
+		if (source.Duplicate() is not StyleBoxFlat style)
+			return source;
+
+		style.BorderColor = borderColor;
+		style.ShadowColor = shadowColor;
+		style.ShadowSize = shadowSize;
+		style.SetBorderWidthAll(4);
+		return style;
+	}
+
+	private static string SlimeTooltip(SlimeState slime, bool isTargeting, bool isPendingTarget, bool isLastPendingTarget)
+	{
+		var suffix = "";
+		if (isPendingTarget)
+			suffix = isLastPendingTarget ? "\n\n再次左键：撤销上一步目标" : "\n\n需先撤销后续目标";
+		else if (isTargeting)
+			suffix = "\n\n左键：加入目标顺序";
+		return $"史莱姆 #{slime.Id}\nsize {Format(slime.Size)}\n\n状态词条\n{StatusText(slime)}{suffix}";
 	}
 
 	private static string Format(double value)
