@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/guide_line_demo.gd" id="1_demo"]
+[ext_resource type="Script" path="res://scripts/ui/curve_guide_line.gd" id="2_line"]
+
+[node name="GuideLineDemo" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_demo")
+
+[node name="GuideLine" type="Node2D" parent="."]
+z_index = 10
+script = ExtResource("2_line")

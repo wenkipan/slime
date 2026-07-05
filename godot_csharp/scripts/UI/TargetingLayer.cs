@@ -171,7 +171,7 @@ void fragment() {
 		return new Line2D
 		{
 			Name = "TargetLine",
-			Antialiased = false,
+			Antialiased = true,
 			BeginCapMode = Line2D.LineCapMode.Round,
 			EndCapMode = Line2D.LineCapMode.None,
 			JointMode = Line2D.LineJointMode.Round,

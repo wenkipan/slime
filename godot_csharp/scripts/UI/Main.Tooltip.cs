@@ -76,7 +76,7 @@ public partial class Main
 			AnchorBottom = 0.0f,
 			MouseFilter = MouseFilterEnum.Ignore,
 			Visible = false,
-			ZIndex = 9000
+			ZIndex = (int)RenderingServer.CanvasItemZMax
 		};
 		_keywordTooltipPanel.AddThemeStyleboxOverride("panel", panelStyle);
 		_keywordTooltipPanel.AddChild(_keywordTooltipLabel);
