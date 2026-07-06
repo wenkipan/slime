@@ -1,20 +1,95 @@
 using Godot;
+using System.Collections.Generic;
 using SlimeBottle.Runtime;
 
 public partial class CardUI : Control
 {
+	private const int SelectionCornerSegments = 14;
+	private const float SelectionCornerRadius = 24.0f;
+	private const float SelectionBorderWidth = 7.0f;
+	private const float SelectionBorderPadding = 7.0f;
+	private const float SelectionFlowSpeed = 0.6f;
+	private const float SelectionNoiseStrength = 0.54f;
+	private const float SelectionAlpha = 0.78f;
+
+	private static readonly Color SelectionCoreColor = new(0.70f, 0.96f, 1.0f, 1.0f);
+	private static readonly Color SelectionMistColor = new(0.08f, 0.42f, 1.0f, 1.0f);
+
+	private const string SelectionBorderShader = """
+shader_type canvas_item;
+render_mode unshaded, blend_add;
+
+uniform vec4 ring_color : source_color = vec4(0.70, 0.96, 1.0, 0.78);
+uniform vec4 mist_color : source_color = vec4(0.08, 0.42, 1.0, 0.26);
+uniform float flow_speed = 1.18;
+uniform float noise_strength = 0.54;
+uniform float alpha_scale = 0.78;
+
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	float result = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < 4; i++) {
+		result += value_noise(p) * amp;
+		p = p * 2.04 + vec2(19.2, 7.7);
+		amp *= 0.5;
+	}
+	return result;
+}
+
+void fragment() {
+	float u = UV.x;
+	float v = UV.y;
+	float lateral = abs(v * 2.0 - 1.0);
+	float edge_basis = clamp(1.0 - lateral, 0.0, 1.0);
+
+	float soft_line = pow(edge_basis, 0.52);
+	float core_line = pow(edge_basis, 3.15);
+	float flow_noise = fbm(vec2(u * 5.6 - TIME * flow_speed * 0.54, v * 4.2 + 11.0));
+	float grain = fbm(vec2(u * 26.0 - TIME * flow_speed * 1.65 + flow_noise * 1.15, v * 8.0));
+
+	float phase_a = fract(u * 1.18 - TIME * flow_speed * 0.72 + flow_noise * 0.10);
+	float sweep_a = smoothstep(0.00, 0.16, phase_a) * (1.0 - smoothstep(0.27, 0.56, phase_a));
+	float phase_b = fract(u * 2.65 - TIME * flow_speed * 0.48 + grain * 0.06 + 0.37);
+	float sweep_b = smoothstep(0.00, 0.11, phase_b) * (1.0 - smoothstep(0.18, 0.40, phase_b));
+	float electric = smoothstep(0.58, 0.94, grain) * noise_strength;
+	float flow = sweep_a * 0.78 + sweep_b * 0.32 + electric * 0.20;
+
+	float base_alpha = soft_line * 0.16 + core_line * 0.32;
+	float flow_alpha = flow * (soft_line * 0.22 + core_line * 0.38);
+	float alpha = clamp((base_alpha + flow_alpha) * alpha_scale, 0.0, 0.78);
+	vec3 base_rgb = mix(mist_color.rgb, ring_color.rgb, 0.55 + core_line * 0.24);
+	vec3 rgb = base_rgb + ring_color.rgb * flow * 0.34;
+	COLOR = vec4(rgb, alpha);
+}
+""";
+
 	[Signal] public delegate void CardHoveredEventHandler(CardUI card, bool isHovered);
 	[Signal] public delegate void CardButtonDownEventHandler(CardUI card);
 	[Signal] public delegate void CardButtonUpEventHandler(CardUI card);
 	[Signal] public delegate void CardPressedEventHandler(CardUI card);
 
 	private PanelContainer _cardBackground = null!;
+	private MeshInstance2D _selectionBorder = null!;
 	private Label _typeLabel = null!;
 	private Label _nameLabel = null!;
 	private RichTextLabel _descLabel = null!;
 	private Button _clickShield = null!;
 	private StyleBox? _normalPanelStyle;
-	private StyleBox? _selectedPanelStyle;
 	private Color _targetModulate = Colors.White;
 
 	public Vector2 TargetPosition { get; set; }
@@ -35,7 +110,10 @@ public partial class CardUI : Control
 		_descLabel = GetNode<RichTextLabel>("%DescLabel");
 		_clickShield = GetNode<Button>("%ClickShield");
 		_normalPanelStyle = _cardBackground.GetThemeStylebox("panel");
-		_selectedPanelStyle = BuildSelectedPanelStyle(_normalPanelStyle);
+		_selectionBorder = CreateSelectionBorder();
+		AddChild(_selectionBorder);
+		MoveChild(_selectionBorder, GetChildCount() - 2);
+		Resized += RefreshSelectionBorderMesh;
 
 		_clickShield.MouseEntered += () => EmitSignal(SignalName.CardHovered, this, true);
 		_clickShield.MouseExited += () => EmitSignal(SignalName.CardHovered, this, false);
@@ -57,6 +135,7 @@ public partial class CardUI : Control
 
 		// 设置 Pivot 为底部中央，让堆叠偏转和悬停拉直时卡牌底部相对稳定
 		PivotOffset = new Vector2(Size.X / 2.0f, Size.Y);
+		RefreshSelectionBorderMesh();
 	}
 
 	public override void _Process(double delta)
@@ -126,20 +205,123 @@ public partial class CardUI : Control
 		if (_cardBackground == null)
 			return;
 
-		_cardBackground.AddThemeStyleboxOverride("panel", isPending ? _selectedPanelStyle : _normalPanelStyle);
+		_cardBackground.AddThemeStyleboxOverride("panel", _normalPanelStyle);
+		if (_selectionBorder != null)
+			_selectionBorder.Visible = isPending;
 	}
 
-	private static StyleBox? BuildSelectedPanelStyle(StyleBox? source)
+	private static MeshInstance2D CreateSelectionBorder()
 	{
-		if (source == null)
-			return null;
-		if (source.Duplicate() is not StyleBoxFlat selected)
-			return source;
+		var material = new ShaderMaterial
+		{
+			Shader = new Shader { Code = SelectionBorderShader }
+		};
+		var core = SelectionCoreColor;
+		core.A = SelectionAlpha;
+		var mist = SelectionMistColor;
+		mist.A = SelectionAlpha * 0.34f;
+		material.SetShaderParameter("ring_color", core);
+		material.SetShaderParameter("mist_color", mist);
+		material.SetShaderParameter("flow_speed", SelectionFlowSpeed);
+		material.SetShaderParameter("noise_strength", SelectionNoiseStrength);
+		material.SetShaderParameter("alpha_scale", SelectionAlpha);
 
-		selected.BorderColor = new Color(0.46f, 1.0f, 0.84f, 1.0f);
-		selected.ShadowColor = new Color(0.10f, 0.95f, 0.80f, 0.42f);
-		selected.ShadowSize = 36;
-		selected.SetBorderWidthAll(8);
-		return selected;
+		return new MeshInstance2D
+		{
+			Name = "SelectionBorder",
+			Visible = false,
+			ZIndex = 40,
+			Material = material
+		};
+	}
+
+	private void RefreshSelectionBorderMesh()
+	{
+		if (_selectionBorder == null)
+			return;
+		_selectionBorder.Mesh = BuildSelectionBorderMesh();
+	}
+
+	private ArrayMesh BuildSelectionBorderMesh()
+	{
+		var size = Size;
+		if (size.X <= 1.0f || size.Y <= 1.0f)
+			size = CustomMinimumSize;
+
+		var halfWidth = SelectionBorderWidth * 0.5f;
+		var outerRect = new Rect2(
+			new Vector2(-SelectionBorderPadding, -SelectionBorderPadding),
+			size + Vector2.One * SelectionBorderPadding * 2.0f
+		);
+		var innerRect = new Rect2(
+			new Vector2(SelectionBorderPadding + halfWidth, SelectionBorderPadding + halfWidth),
+			size - Vector2.One * (SelectionBorderPadding + halfWidth) * 2.0f
+		);
+		var outer = RoundedRectLoop(outerRect, SelectionCornerRadius + SelectionBorderPadding + halfWidth, SelectionCornerSegments);
+		var inner = RoundedRectLoop(innerRect, Mathf.Max(SelectionCornerRadius - SelectionBorderPadding - halfWidth, 1.0f), SelectionCornerSegments);
+		var count = outer.Count;
+		var vertices = new Vector3[(count + 1) * 2];
+		var uvs = new Vector2[(count + 1) * 2];
+		var indices = new int[count * 6];
+
+		for (var index = 0; index <= count; index++)
+		{
+			var sourceIndex = index % count;
+			var u = index / (float)count;
+			var vertexBase = index * 2;
+			vertices[vertexBase] = new Vector3(inner[sourceIndex].X, inner[sourceIndex].Y, 0.0f);
+			vertices[vertexBase + 1] = new Vector3(outer[sourceIndex].X, outer[sourceIndex].Y, 0.0f);
+			uvs[vertexBase] = new Vector2(u, 0.0f);
+			uvs[vertexBase + 1] = new Vector2(u, 1.0f);
+
+			if (index >= count)
+				continue;
+
+			var triangleBase = index * 6;
+			indices[triangleBase] = vertexBase;
+			indices[triangleBase + 1] = vertexBase + 2;
+			indices[triangleBase + 2] = vertexBase + 1;
+			indices[triangleBase + 3] = vertexBase + 1;
+			indices[triangleBase + 4] = vertexBase + 2;
+			indices[triangleBase + 5] = vertexBase + 3;
+		}
+
+		var arrays = new Godot.Collections.Array();
+		arrays.Resize((int)Mesh.ArrayType.Max);
+		arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+		arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+		arrays[(int)Mesh.ArrayType.Index] = indices;
+
+		var mesh = new ArrayMesh();
+		mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+		return mesh;
+	}
+
+	private static List<Vector2> RoundedRectLoop(Rect2 rect, float radius, int cornerSegments)
+	{
+		var result = new List<Vector2>((cornerSegments + 1) * 4);
+		var clampedRadius = Mathf.Clamp(radius, 1.0f, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f);
+		var left = rect.Position.X;
+		var top = rect.Position.Y;
+		var right = rect.Position.X + rect.Size.X;
+		var bottom = rect.Position.Y + rect.Size.Y;
+
+		AppendCorner(result, new Vector2(right - clampedRadius, bottom - clampedRadius), 0.0f, Mathf.Pi * 0.5f, clampedRadius, cornerSegments);
+		AppendCorner(result, new Vector2(left + clampedRadius, bottom - clampedRadius), Mathf.Pi * 0.5f, Mathf.Pi, clampedRadius, cornerSegments);
+		AppendCorner(result, new Vector2(left + clampedRadius, top + clampedRadius), Mathf.Pi, Mathf.Pi * 1.5f, clampedRadius, cornerSegments);
+		AppendCorner(result, new Vector2(right - clampedRadius, top + clampedRadius), Mathf.Pi * 1.5f, Mathf.Pi * 2.0f, clampedRadius, cornerSegments);
+		return result;
+	}
+
+	private static void AppendCorner(List<Vector2> points, Vector2 center, float startAngle, float endAngle, float radius, int segments)
+	{
+		for (var index = 0; index <= segments; index++)
+		{
+			if (points.Count > 0 && index == 0)
+				continue;
+			var t = index / (float)segments;
+			var angle = Mathf.Lerp(startAngle, endAngle, t);
+			points.Add(center + Vector2.Right.Rotated(angle) * radius);
+		}
 	}
 }

@@ -90,7 +90,70 @@ void fragment() {
 	COLOR = vec4(rgb, alpha);
 }
 """
-const ARROW_TEXTURE_PATH := "res://assets/textures/handdrawn_target_arrow_black.png"
+
+const TARGET_RING_SHADER := """
+shader_type canvas_item;
+render_mode unshaded, blend_add;
+
+uniform vec4 ring_color : source_color = vec4(0.70, 0.96, 1.0, 0.58);
+uniform vec4 mist_color : source_color = vec4(0.08, 0.42, 1.0, 0.24);
+uniform float flow_speed = 1.65;
+uniform float noise_strength = 0.48;
+uniform float alpha_scale = 0.68;
+
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	float result = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < 4; i++) {
+		result += value_noise(p) * amp;
+		p = p * 2.04 + vec2(19.2, 7.7);
+		amp *= 0.5;
+	}
+	return result;
+}
+
+void fragment() {
+	float u = UV.x;
+	float v = UV.y;
+	float lateral = abs(v * 2.0 - 1.0);
+	float edge_basis = clamp(1.0 - lateral, 0.0, 1.0);
+	float end_fade = smoothstep(0.0, 0.045, u) * (1.0 - smoothstep(0.955, 1.0, u));
+
+	float soft_line = pow(edge_basis, 0.58);
+	float core_line = pow(edge_basis, 2.90);
+	float flow_noise = fbm(vec2(u * 6.5 - TIME * flow_speed * 0.62, v * 3.8 + 11.0));
+	float grain = fbm(vec2(u * 24.0 - TIME * flow_speed * 1.85 + flow_noise * 1.2, v * 8.0));
+
+	float phase_a = fract(u * 1.35 - TIME * flow_speed * 0.82 + flow_noise * 0.10);
+	float sweep_a = smoothstep(0.00, 0.18, phase_a) * (1.0 - smoothstep(0.28, 0.58, phase_a));
+	float phase_b = fract(u * 2.80 - TIME * flow_speed * 0.54 + grain * 0.06 + 0.43);
+	float sweep_b = smoothstep(0.00, 0.12, phase_b) * (1.0 - smoothstep(0.18, 0.38, phase_b));
+	float electric = smoothstep(0.56, 0.94, grain) * noise_strength;
+	float flow = sweep_a * 0.82 + sweep_b * 0.34 + electric * 0.18;
+
+	float base_alpha = soft_line * 0.18 + core_line * 0.34;
+	float flow_alpha = flow * (soft_line * 0.20 + core_line * 0.34);
+	float alpha = clamp((base_alpha + flow_alpha) * alpha_scale * end_fade, 0.0, 0.74);
+	vec3 base_rgb = mix(mist_color.rgb, ring_color.rgb, 0.58 + core_line * 0.22);
+	vec3 rgb = base_rgb + ring_color.rgb * flow * 0.32;
+	COLOR = vec4(rgb, alpha);
+}
+"""
 
 @export var start_point := Vector2(320.0, 820.0)
 @export var end_point := Vector2(1320.0, 340.0)
@@ -108,31 +171,46 @@ const ARROW_TEXTURE_PATH := "res://assets/textures/handdrawn_target_arrow_black.
 @export_range(0.0, 3.0, 0.01) var pulse_strength := 1.15
 @export var fog_color := Color("145eea55")
 @export var tip_color := Color("b3f5ffad")
-@export var show_arrow := true
-@export var arrow_sprite_scale := 0.10
-@export var arrow_tip_offset := 48.0
-@export_range(0.0, 1.0, 0.01) var arrow_alpha := 0.82
-@export_range(-45.0, 45.0, 0.5) var arrow_rotation_offset_degrees := -5.0
-@export_range(0.70, 0.99, 0.01) var arrow_tangent_sample := 0.95
+@export var show_target_ring := true
+@export var target_ring_radius := 20.0
+@export var target_ring_width := 4.8
+@export var target_ring_dot_radius := 0.0
+@export_range(24.0, 150.0, 1.0) var target_ring_gap_degrees := 84.0
+@export_range(0.0, 1.0, 0.01) var target_ring_alpha := 0.68
+@export_range(0.70, 0.99, 0.01) var target_ring_tangent_sample := 0.95
+@export_range(0.0, 1.0, 0.01) var target_ring_noise_strength := 0.48
+@export_range(0.5, 4.0, 0.05) var target_ring_flow_speed_scale := 1.9
+@export var target_ring_color := Color("b3f5ff")
+@export var target_ring_mist_color := Color("145eea")
 
 var _beam: MeshInstance2D
-var _arrow_sprite: Sprite2D
+var _target_ring: MeshInstance2D
 var _material: ShaderMaterial
+var _target_ring_material: ShaderMaterial
+var _elapsed := 0.0
 
 
 func _ready() -> void:
 	_build_beam()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_elapsed += delta
 	_update_material()
 	_beam.mesh = _build_ribbon_mesh()
-	_update_arrow()
+	_update_target_ring()
+	queue_redraw()
+
+
+func _draw() -> void:
+	if show_target_ring:
+		_draw_target_ring_base()
 
 
 func _build_beam() -> void:
 	_beam = MeshInstance2D.new()
 	_beam.name = "FogRibbon"
+	_beam.show_behind_parent = true
 	add_child(_beam)
 	var shader := Shader.new()
 	shader.code = RIBBON_SHADER
@@ -141,44 +219,108 @@ func _build_beam() -> void:
 	_beam.material = _material
 	_update_material()
 	_beam.mesh = _build_ribbon_mesh()
-	_arrow_sprite = Sprite2D.new()
-	_arrow_sprite.name = "ArrowSprite"
-	_arrow_sprite.texture = _load_arrow_texture()
-	_arrow_sprite.centered = true
-	_arrow_sprite.z_index = 20
-	var arrow_material := CanvasItemMaterial.new()
-	arrow_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_arrow_sprite.material = arrow_material
-	add_child(_arrow_sprite)
-	_update_arrow()
+	_target_ring = MeshInstance2D.new()
+	_target_ring.name = "TargetRing"
+	_target_ring.z_index = 12
+	var target_ring_shader := Shader.new()
+	target_ring_shader.code = TARGET_RING_SHADER
+	_target_ring_material = ShaderMaterial.new()
+	_target_ring_material.shader = target_ring_shader
+	_target_ring.material = _target_ring_material
+	add_child(_target_ring)
+	_update_target_ring()
+	var marker_material := CanvasItemMaterial.new()
+	marker_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = marker_material
 
 
-func _load_arrow_texture() -> Texture2D:
-	var imported := ResourceLoader.load(ARROW_TEXTURE_PATH)
-	if imported is Texture2D:
-		return imported
-	var image := Image.load_from_file(ARROW_TEXTURE_PATH)
-	if image == null or image.is_empty():
-		return null
-	return ImageTexture.create_from_image(image)
-
-
-func _update_arrow() -> void:
-	if _arrow_sprite == null:
+func _draw_target_ring_base() -> void:
+	var arc := _target_ring_arc_angles()
+	var base := target_ring_color
+	base.a = target_ring_alpha * 0.34
+	draw_arc(end_point, target_ring_radius, arc.x, arc.y, 96, base, maxf(target_ring_width * 0.42, 1.0), true)
+	if target_ring_dot_radius <= 0.0:
 		return
-	_arrow_sprite.visible = show_arrow
-	if not show_arrow:
+	var dot := target_ring_color
+	dot.a = target_ring_alpha * 0.36
+	draw_circle(end_point, target_ring_dot_radius, dot)
+
+
+func _update_target_ring() -> void:
+	if _target_ring == null:
 		return
+	_target_ring.visible = show_target_ring
+	if not show_target_ring:
+		_target_ring.mesh = null
+		return
+	_update_target_ring_material()
+	_target_ring.mesh = _build_target_ring_mesh()
 
-	var tangent := _arrow_tangent()
-	_arrow_sprite.position = end_point - tangent * arrow_tip_offset
-	_arrow_sprite.rotation = tangent.angle()
-	_arrow_sprite.scale = Vector2.ONE * arrow_sprite_scale
-	_arrow_sprite.modulate = Color(1.0, 1.0, 1.0, arrow_alpha)
+
+func _update_target_ring_material() -> void:
+	if _target_ring_material == null:
+		return
+	var mist := target_ring_mist_color
+	mist.a = target_ring_alpha * 0.36
+	var core := target_ring_color
+	core.a = target_ring_alpha
+	_target_ring_material.set_shader_parameter("ring_color", core)
+	_target_ring_material.set_shader_parameter("mist_color", mist)
+	_target_ring_material.set_shader_parameter("flow_speed", flow_speed * target_ring_flow_speed_scale)
+	_target_ring_material.set_shader_parameter("noise_strength", target_ring_noise_strength)
+	_target_ring_material.set_shader_parameter("alpha_scale", target_ring_alpha)
 
 
-func _arrow_tangent() -> Vector2:
-	var sample_frame := _frame_at(clampf(arrow_tangent_sample, 0.0, 0.99))
+func _build_target_ring_mesh() -> ArrayMesh:
+	var arc := _target_ring_arc_angles()
+	var start_angle := arc.x
+	var arc_span := arc.y - arc.x
+	var segments := 84
+	var inner_radius := maxf(target_ring_radius - target_ring_width * 0.5, 1.0)
+	var outer_radius := target_ring_radius + target_ring_width * 0.5
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	for index in range(segments + 1):
+		var u := float(index) / float(segments)
+		var angle := start_angle + arc_span * u
+		var direction := Vector2.RIGHT.rotated(angle)
+		var inner := end_point + direction * inner_radius
+		var outer := end_point + direction * outer_radius
+		vertices.append(Vector3(inner.x, inner.y, 0.0))
+		vertices.append(Vector3(outer.x, outer.y, 0.0))
+		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0))
+
+		if index < segments:
+			var base := index * 2
+			indices.append_array(PackedInt32Array([
+				base, base + 2, base + 1,
+				base + 1, base + 2, base + 3,
+			]))
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _target_ring_arc_angles() -> Vector2:
+	var tangent := _end_tangent()
+	var gap_center := (-tangent).angle()
+	var gap_half := deg_to_rad(target_ring_gap_degrees) * 0.5
+	var start_angle := gap_center + gap_half
+	return Vector2(start_angle, start_angle + TAU - gap_half * 2.0)
+
+
+func _end_tangent() -> Vector2:
+	var sample_frame := _frame_at(clampf(target_ring_tangent_sample, 0.0, 0.99))
 	var sample_point: Vector2 = sample_frame["point"]
 	var tangent := (end_point - sample_point).normalized()
 	if tangent == Vector2.ZERO:
