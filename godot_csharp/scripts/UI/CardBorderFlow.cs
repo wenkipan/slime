@@ -1,5 +1,4 @@
 using Godot;
-using System;
 
 public enum CardBorderFlowMode
 {
@@ -40,7 +39,7 @@ public partial class CardBorderFlow : TextureRect
 		0.68f,
 		0.22f,
 		0.42f,
-		36.0f,
+		16.0f,
 		1.45f,
 		1.25f,
 		0.92f,
@@ -88,7 +87,7 @@ public partial class CardBorderFlow : TextureRect
 
 	private ShaderMaterial? _flowMaterial;
 	private CardBorderFlowMode _mode = CardBorderFlowMode.Off;
-	private Vector2 _lastCardSize = new(-1.0f, -1.0f);
+	private static Texture2D? _fillTexture;
 	private float _timeOffset;
 
 	public override void _Ready()
@@ -126,7 +125,6 @@ public partial class CardBorderFlow : TextureRect
 		if (cardSize.X <= 1.0f || cardSize.Y <= 1.0f)
 		{
 			Texture = null;
-			_lastCardSize = new Vector2(-1.0f, -1.0f);
 			return;
 		}
 
@@ -134,12 +132,11 @@ public partial class CardBorderFlow : TextureRect
 		Position = -Vector2.One * padding;
 		Size = cardSize + Vector2.One * padding * 2.0f;
 		CustomMinimumSize = Vector2.Zero;
-
-		if (Texture != null && _lastCardSize.IsEqualApprox(cardSize))
-			return;
-
-		Texture = CreateMaskTexture(cardSize, padding, CornerRadius);
-		_lastCardSize = cardSize;
+		Texture = _fillTexture ??= CreateFillTexture();
+		SetShaderParameter("rect_size_px", Size);
+		SetShaderParameter("card_size_px", cardSize);
+		SetShaderParameter("padding_px", padding);
+		SetShaderParameter("corner_radius_px", CornerRadius);
 	}
 
 	private void ApplyPreset(FlowPreset preset)
@@ -171,8 +168,8 @@ public partial class CardBorderFlow : TextureRect
 		return mode switch
 		{
 			CardBorderFlowMode.Usable => UsablePreset,
-			CardBorderFlowMode.Selected => SelectedPreset,
-			CardBorderFlowMode.Pending => PendingPreset,
+			CardBorderFlowMode.Selected => UsablePreset,
+			CardBorderFlowMode.Pending => UsablePreset,
 			_ => HiddenPreset
 		};
 	}
@@ -200,42 +197,11 @@ public partial class CardBorderFlow : TextureRect
 		};
 	}
 
-	private static Texture2D CreateMaskTexture(Vector2 cardSize, float padding, float cornerRadius)
+	private static Texture2D CreateFillTexture()
 	{
-		var width = Math.Max(1, Mathf.CeilToInt(cardSize.X + padding * 2.0f));
-		var height = Math.Max(1, Mathf.CeilToInt(cardSize.Y + padding * 2.0f));
-		var image = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
-		var cardOrigin = Vector2.One * padding;
-		var halfSize = cardSize * 0.5f;
-
-		for (var y = 0; y < height; y++)
-		{
-			for (var x = 0; x < width; x++)
-			{
-				var local = new Vector2(x, y) - cardOrigin;
-				var distance = RoundedRectDistance(local - halfSize, halfSize, cornerRadius);
-				var alpha = 1.0f - SmoothStep(-0.4f, 1.6f, distance);
-				image.SetPixel(x, y, alpha <= 0.001f ? Colors.Transparent : new Color(1.0f, 1.0f, 1.0f, alpha));
-			}
-		}
-
+		var image = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+		image.SetPixel(0, 0, Colors.White);
 		return ImageTexture.CreateFromImage(image);
-	}
-
-	private static float RoundedRectDistance(Vector2 point, Vector2 halfSize, float radius)
-	{
-		var clampedRadius = Mathf.Min(radius, Mathf.Min(halfSize.X, halfSize.Y));
-		var q = new Vector2(Mathf.Abs(point.X), Mathf.Abs(point.Y)) - halfSize + Vector2.One * clampedRadius;
-		return Mathf.Min(Mathf.Max(q.X, q.Y), 0.0f) + new Vector2(Mathf.Max(q.X, 0.0f), Mathf.Max(q.Y, 0.0f)).Length() - clampedRadius;
-	}
-
-	private static float SmoothStep(float from, float to, float value)
-	{
-		if (Mathf.IsEqualApprox(from, to))
-			return value < from ? 0.0f : 1.0f;
-
-		var t = Mathf.Clamp((value - from) / (to - from), 0.0f, 1.0f);
-		return t * t * (3.0f - 2.0f * t);
 	}
 
 	private static float StableTimeOffset(int cardInstanceId, int handIndex)

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 public partial class HandLayoutManager : Control
 {
+	private const int RestingCardZStride = 10;
+
 	[Export] public float StackVisibleWidthRatio { get; set; } = 0.60f;
 	[Export] public float RestViewportHeightRatio { get; set; } = 0.25f;
 	[Export] public float HoverViewportHeightRatio { get; set; } = 0.33f;
@@ -130,7 +132,7 @@ public partial class HandLayoutManager : Control
 			var isPressed = card == _pressedCard;
 
 			_restingPositions[card] = restPosition;
-			card.ZIndex = i;
+			card.ZIndex = i * RestingCardZStride;
 
 			if (isPressed)
 			{

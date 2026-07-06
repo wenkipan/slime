@@ -123,7 +123,7 @@ public partial class CardUI : Control
 	private void ApplyVisualState(bool isPending, bool disabled)
 	{
 		_targetModulate = disabled && !isPending
-			? new Color(0.62f, 0.66f, 0.68f, 0.50f)
+			? new Color(0.62f, 0.66f, 0.68f, 1.0f)
 			: Colors.White;
 
 		if (_cardBackground == null)
