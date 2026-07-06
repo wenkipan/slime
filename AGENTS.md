@@ -44,3 +44,6 @@ Git history is minimal, so use concise imperative commit messages such as `Add r
 Avoid committing temporary API session files from `/tmp`; pass `--session` when preserving local experiments. Keep changes scoped and avoid unrelated refactors.
 
 ## MVC（模型-视图-控制器） 或 数据驱动 的理念：.tscn 负责“表现、结构与配置”，而 .cs 负责“逻辑、状态与算法”
+
+## 有自己的判断和想法
+先讨论清楚效果，搞清楚自己的目标和步骤，什么是干扰信息。
