@@ -11,9 +11,78 @@ public partial class CardUI : Control
 	private const float SelectionFlowSpeed = 0.6f;
 	private const float SelectionNoiseStrength = 0.54f;
 	private const float SelectionAlpha = 0.78f;
+	private const float UsableGlowBorderWidth = 24.0f;
+	private const float UsableGlowPadding = 12.0f;
+	private const float UsableGlowBreathSpeed = 2.15f;
+	private const float UsableGlowNoiseSpeed = 5.60f;
+	private const float UsableGlowNoiseStrength = 0.78f;
+	private const float UsableGlowAlpha = 0.34f;
+	private const float UsableGlowUnevenAmplitude = 7.5f;
 
 	private static readonly Color SelectionCoreColor = new(0.70f, 0.96f, 1.0f, 1.0f);
 	private static readonly Color SelectionMistColor = new(0.08f, 0.42f, 1.0f, 1.0f);
+	private static readonly Color UsableGlowCoreColor = new(0.42f, 1.0f, 0.48f, 1.0f);
+	private static readonly Color UsableGlowMistColor = new(0.06f, 0.90f, 0.32f, 1.0f);
+
+	private const string UsableGlowShader = """
+shader_type canvas_item;
+render_mode unshaded, blend_add;
+
+uniform vec4 glow_color : source_color = vec4(0.42, 1.0, 0.48, 0.34);
+uniform vec4 mist_color : source_color = vec4(0.06, 0.90, 0.32, 0.16);
+uniform float breath_speed = 2.15;
+uniform float noise_speed = 5.60;
+uniform float noise_strength = 0.78;
+uniform float alpha_scale = 0.34;
+
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	float result = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < 4; i++) {
+		result += value_noise(p) * amp;
+		p = p * 2.04 + vec2(19.2, 7.7);
+		amp *= 0.5;
+	}
+	return result;
+}
+
+void fragment() {
+	float u = UV.x;
+	float v = UV.y;
+	float lateral = abs(v * 2.0 - 1.0);
+	float outer_bias = smoothstep(0.18, 0.92, v);
+	float breath = 0.74 + sin(TIME * breath_speed) * 0.26;
+	vec2 drift = vec2(sin(TIME * noise_speed * 0.31), cos(TIME * noise_speed * 0.27));
+	float radius_cloud = fbm(vec2(u * 4.8 + 13.0, v * 1.7 + 5.0) + drift * 0.26);
+	float perceived_reach = mix(0.78, 1.20, radius_cloud);
+	float edge_basis = clamp((1.0 - lateral) * perceived_reach, 0.0, 1.0);
+	float cloud = fbm(vec2(u * 8.0, v * 5.0) + drift * 0.42);
+	float fine = fbm(vec2(u * 30.0 + cloud * 1.2, v * 12.0) - drift.yx * 0.55);
+	float quick_noise = smoothstep(0.50, 0.94, fine) * noise_strength;
+
+	float broad_glow = pow(edge_basis, 0.34) * (0.48 + outer_bias * 0.34);
+	float hot_edge = pow(edge_basis, 1.55) * (0.12 + quick_noise * 0.18);
+	float density = broad_glow * (0.48 + cloud * 0.18) * breath + hot_edge;
+	float alpha = clamp(density * alpha_scale, 0.0, 0.40);
+	vec3 rgb = mix(mist_color.rgb, glow_color.rgb, 0.36 + outer_bias * 0.20 + quick_noise * 0.12 + breath * 0.10);
+	COLOR = vec4(rgb, alpha);
+}
+""";
 
 	private const string SelectionBorderShader = """
 shader_type canvas_item;
@@ -84,6 +153,7 @@ void fragment() {
 	[Signal] public delegate void CardPressedEventHandler(CardUI card);
 
 	private PanelContainer _cardBackground = null!;
+	private MeshInstance2D _usableGlow = null!;
 	private MeshInstance2D _selectionBorder = null!;
 	private Label _typeLabel = null!;
 	private Label _nameLabel = null!;
@@ -110,10 +180,13 @@ void fragment() {
 		_descLabel = GetNode<RichTextLabel>("%DescLabel");
 		_clickShield = GetNode<Button>("%ClickShield");
 		_normalPanelStyle = _cardBackground.GetThemeStylebox("panel");
+		_usableGlow = CreateUsableGlow();
+		AddChild(_usableGlow);
+		MoveChild(_usableGlow, GetChildCount() - 2);
 		_selectionBorder = CreateSelectionBorder();
 		AddChild(_selectionBorder);
 		MoveChild(_selectionBorder, GetChildCount() - 2);
-		Resized += RefreshSelectionBorderMesh;
+		Resized += RefreshBorderMeshes;
 
 		_clickShield.MouseEntered += () => EmitSignal(SignalName.CardHovered, this, true);
 		_clickShield.MouseExited += () => EmitSignal(SignalName.CardHovered, this, false);
@@ -135,7 +208,7 @@ void fragment() {
 
 		// 设置 Pivot 为底部中央，让堆叠偏转和悬停拉直时卡牌底部相对稳定
 		PivotOffset = new Vector2(Size.X / 2.0f, Size.Y);
-		RefreshSelectionBorderMesh();
+		RefreshBorderMeshes();
 	}
 
 	public override void _Process(double delta)
@@ -206,8 +279,36 @@ void fragment() {
 			return;
 
 		_cardBackground.AddThemeStyleboxOverride("panel", _normalPanelStyle);
+		if (_usableGlow != null)
+			_usableGlow.Visible = !disabled;
 		if (_selectionBorder != null)
 			_selectionBorder.Visible = isPending;
+	}
+
+	private static MeshInstance2D CreateUsableGlow()
+	{
+		var material = new ShaderMaterial
+		{
+			Shader = new Shader { Code = UsableGlowShader }
+		};
+		var core = UsableGlowCoreColor;
+		core.A = UsableGlowAlpha;
+		var mist = UsableGlowMistColor;
+		mist.A = UsableGlowAlpha * 0.46f;
+		material.SetShaderParameter("glow_color", core);
+		material.SetShaderParameter("mist_color", mist);
+		material.SetShaderParameter("breath_speed", UsableGlowBreathSpeed);
+		material.SetShaderParameter("noise_speed", UsableGlowNoiseSpeed);
+		material.SetShaderParameter("noise_strength", UsableGlowNoiseStrength);
+		material.SetShaderParameter("alpha_scale", UsableGlowAlpha);
+
+		return new MeshInstance2D
+		{
+			Name = "UsableGlow",
+			Visible = false,
+			ZIndex = 30,
+			Material = material
+		};
 	}
 
 	private static MeshInstance2D CreateSelectionBorder()
@@ -235,8 +336,10 @@ void fragment() {
 		};
 	}
 
-	private void RefreshSelectionBorderMesh()
+	private void RefreshBorderMeshes()
 	{
+		if (_usableGlow != null)
+			_usableGlow.Mesh = BuildRoundedBorderMesh(UsableGlowBorderWidth, UsableGlowPadding, SelectionCornerRadius, UsableGlowUnevenAmplitude);
 		if (_selectionBorder == null)
 			return;
 		_selectionBorder.Mesh = BuildSelectionBorderMesh();
@@ -244,21 +347,26 @@ void fragment() {
 
 	private ArrayMesh BuildSelectionBorderMesh()
 	{
+		return BuildRoundedBorderMesh(SelectionBorderWidth, SelectionBorderPadding, SelectionCornerRadius);
+	}
+
+	private ArrayMesh BuildRoundedBorderMesh(float borderWidth, float padding, float cornerRadius, float outerUnevenAmplitude = 0.0f)
+	{
 		var size = Size;
 		if (size.X <= 1.0f || size.Y <= 1.0f)
 			size = CustomMinimumSize;
 
-		var halfWidth = SelectionBorderWidth * 0.5f;
+		var halfWidth = borderWidth * 0.5f;
 		var outerRect = new Rect2(
-			new Vector2(-SelectionBorderPadding, -SelectionBorderPadding),
-			size + Vector2.One * SelectionBorderPadding * 2.0f
+			new Vector2(-padding, -padding),
+			size + Vector2.One * padding * 2.0f
 		);
 		var innerRect = new Rect2(
-			new Vector2(SelectionBorderPadding + halfWidth, SelectionBorderPadding + halfWidth),
-			size - Vector2.One * (SelectionBorderPadding + halfWidth) * 2.0f
+			new Vector2(padding + halfWidth, padding + halfWidth),
+			size - Vector2.One * (padding + halfWidth) * 2.0f
 		);
-		var outer = RoundedRectLoop(outerRect, SelectionCornerRadius + SelectionBorderPadding + halfWidth, SelectionCornerSegments);
-		var inner = RoundedRectLoop(innerRect, Mathf.Max(SelectionCornerRadius - SelectionBorderPadding - halfWidth, 1.0f), SelectionCornerSegments);
+		var outer = RoundedRectLoop(outerRect, cornerRadius + padding + halfWidth, SelectionCornerSegments);
+		var inner = RoundedRectLoop(innerRect, Mathf.Max(cornerRadius - padding - halfWidth, 1.0f), SelectionCornerSegments);
 		var count = outer.Count;
 		var vertices = new Vector3[(count + 1) * 2];
 		var uvs = new Vector2[(count + 1) * 2];
@@ -269,8 +377,23 @@ void fragment() {
 			var sourceIndex = index % count;
 			var u = index / (float)count;
 			var vertexBase = index * 2;
-			vertices[vertexBase] = new Vector3(inner[sourceIndex].X, inner[sourceIndex].Y, 0.0f);
-			vertices[vertexBase + 1] = new Vector3(outer[sourceIndex].X, outer[sourceIndex].Y, 0.0f);
+			var innerPoint = inner[sourceIndex];
+			var outerPoint = outer[sourceIndex];
+			if (outerUnevenAmplitude > 0.0f)
+			{
+				var unevenU = sourceIndex / (float)count;
+				var outward = (outerPoint - innerPoint).Normalized();
+				if (outward.LengthSquared() <= 0.0001f)
+					outward = (outerPoint - size * 0.5f).Normalized();
+				var uneven = outerUnevenAmplitude * (
+					Mathf.Sin(unevenU * Mathf.Pi * 6.0f + 0.7f) * 0.52f
+					+ Mathf.Sin(unevenU * Mathf.Pi * 14.0f + 1.9f) * 0.31f
+					+ Mathf.Sin(unevenU * Mathf.Pi * 26.0f + 2.4f) * 0.17f
+				);
+				outerPoint += outward * uneven;
+			}
+			vertices[vertexBase] = new Vector3(innerPoint.X, innerPoint.Y, 0.0f);
+			vertices[vertexBase + 1] = new Vector3(outerPoint.X, outerPoint.Y, 0.0f);
 			uvs[vertexBase] = new Vector2(u, 0.0f);
 			uvs[vertexBase + 1] = new Vector2(u, 1.0f);
 

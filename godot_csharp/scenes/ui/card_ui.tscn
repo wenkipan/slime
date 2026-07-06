@@ -1,18 +1,18 @@
 [gd_scene format=3 uid="uid://jpn5f3kbngeq"]
 
 [ext_resource type="Script" uid="uid://70hglsrvvq55" path="res://scripts/UI/CardUI.cs" id="1_card_ui_script"]
+[ext_resource type="Shader" path="res://shaders/card_glass_border.gdshader" id="2_glass_border_shader"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0.12549, 0.176471, 0.227451, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.247059, 0.356863, 0.454902, 1)
-corner_radius_top_left = 24
-corner_radius_top_right = 24
-corner_radius_bottom_right = 24
-corner_radius_bottom_left = 24
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glass_border"]
+shader = ExtResource("2_glass_border_shader")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_shield"]
 bg_color = Color(0, 0, 0, 0)
@@ -28,12 +28,26 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_card_ui_script")
 
+[node name="GlassBackground" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_glass_border")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="CardBackground" type="PanelContainer" parent="." unique_id=111689957]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_bg")

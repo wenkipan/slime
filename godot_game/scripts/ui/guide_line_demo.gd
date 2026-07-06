@@ -1,6 +1,7 @@
 extends Control
 
 const SlimeTheme = preload("res://scripts/slime_theme.gd")
+const BoardBackground = preload("res://assets/textures/borad.png")
 
 @onready var guide_line := $GuideLine
 
@@ -42,16 +43,25 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var view_size := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, view_size), SlimeTheme.COLOR_BG, true)
+	_draw_board_background(view_size)
 	_draw_bottle_zone(view_size)
 	_draw_card(_card_rect)
 	_draw_slime(_target_point)
 
 
+func _draw_board_background(view_size: Vector2) -> void:
+	var texture_size := BoardBackground.get_size()
+	var scale := maxf(view_size.x / texture_size.x, view_size.y / texture_size.y)
+	var draw_size := texture_size * scale
+	var draw_position := (view_size - draw_size) * 0.5
+	draw_texture_rect(BoardBackground, Rect2(draw_position, draw_size), false, Color(1.0, 1.0, 1.0, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, view_size), Color(0.03, 0.04, 0.05, 0.20), true)
+
+
 func _draw_bottle_zone(view_size: Vector2) -> void:
 	var bottle_rect := Rect2(view_size * Vector2(0.42, 0.13), view_size * Vector2(0.38, 0.62))
-	draw_rect(bottle_rect.grow(18.0), Color("101824"), true)
-	draw_rect(bottle_rect, Color("172334"), true)
+	draw_rect(bottle_rect.grow(18.0), Color("10182488"), true)
+	draw_rect(bottle_rect, Color("172334aa"), true)
 	draw_rect(Rect2(bottle_rect.position, Vector2(bottle_rect.size.x, 3.0)), Color("8ed8ff55"), true)
 	draw_rect(Rect2(bottle_rect.position + Vector2(0.0, bottle_rect.size.y - 3.0), Vector2(bottle_rect.size.x, 3.0)), Color("8ed8ff33"), true)
 
