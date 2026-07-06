@@ -143,6 +143,6 @@ public partial class CardUI : Control
 		var size = Size;
 		if (size.X <= 1.0f || size.Y <= 1.0f)
 			size = CustomMinimumSize;
-		_borderFlow.RefreshMesh(size);
+		_borderFlow.RefreshLayout(size);
 	}
 }

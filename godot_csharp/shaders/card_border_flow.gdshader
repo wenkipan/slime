@@ -1,60 +1,109 @@
 shader_type canvas_item;
 render_mode unshaded, blend_add;
 
-uniform vec4 glow_color : source_color = vec4(0.18, 0.88, 0.36, 1.0);
-uniform vec4 hot_color : source_color = vec4(0.76, 1.0, 0.34, 1.0);
-uniform float flow_speed = 0.18;
-uniform float glow_intensity = 1.05;
-uniform float opacity = 0.62;
-uniform float base_alpha = 0.09;
-uniform float pulse_strength = 0.10;
-uniform float primary_width = 0.045;
-uniform float primary_trail = 0.30;
-uniform float secondary_strength = 0.30;
-uniform float halo_strength = 0.34;
-uniform float line_strength = 0.18;
-uniform float time_offset = 0.0;
+uniform sampler2D noise_texture : filter_linear_mipmap, repeat_enable;
 
-float wrap_dist(float a, float b) {
-	return abs(fract(a - b + 0.5) - 0.5);
+group_uniforms Edge_Detection;
+uniform float alpha_threshold : hint_range(0.0, 0.5) = 0.06;
+uniform float outline_radius_px : hint_range(0.0, 12.0) = 4.2;
+uniform float glow_radius_px : hint_range(2.0, 80.0) = 36.0;
+uniform float feather_power : hint_range(0.2, 4.0) = 1.45;
+
+group_uniforms Flow;
+uniform float noise_scale : hint_range(0.2, 8.0) = 1.25;
+uniform vec2 noise_speed = vec2(0.10, -0.19);
+uniform float flow_speed : hint_range(0.0, 4.0) = 0.62;
+uniform float noise_contrast : hint_range(0.2, 4.0) = 0.92;
+uniform float flow_warp : hint_range(0.0, 0.18) = 0.018;
+uniform float wave_frequency : hint_range(0.5, 10.0) = 2.8;
+uniform float wave_noise_mix : hint_range(0.0, 1.0) = 0.18;
+uniform float wave_softness : hint_range(0.0, 0.45) = 0.20;
+
+group_uniforms Color;
+uniform vec4 glow_color : source_color = vec4(0.13, 1.0, 0.38, 1.0);
+uniform vec4 hot_color : source_color = vec4(0.13, 1.0, 0.38, 1.0);
+uniform float glow_opacity : hint_range(0.0, 2.0) = 0.82;
+uniform float outline_opacity : hint_range(0.0, 2.0) = 0.68;
+uniform float outline_flow_strength : hint_range(0.0, 1.0) = 0.22;
+uniform float inner_edge_strength : hint_range(0.0, 1.0) = 0.42;
+
+const int GLOW_STEPS = 28;
+const float TAU_VALUE = 6.28318530718;
+const float DIAGONAL = 0.70710678;
+
+vec2 flow_coordinates(vec2 uv) {
+	float broad = texture(noise_texture, uv * noise_scale * 0.42 + vec2(TIME * noise_speed.y, TIME * noise_speed.x)).r;
+	vec2 drift = noise_speed * TIME;
+	return uv * noise_scale + drift + (broad - 0.5) * flow_warp;
 }
 
-float comet(float path, float head, float width, float trail_len) {
-	float head_dist = wrap_dist(path, head);
-	float core = exp(-pow(head_dist / max(width, 0.001), 2.0));
-	float behind = fract(head - path);
-	float trail = exp(-behind / max(trail_len * 0.36, 0.001));
-	trail *= 1.0 - smoothstep(trail_len * 0.74, trail_len, behind);
-	trail *= step(behind, trail_len);
-	return max(core, trail * 0.62);
+float moving_noise(vec2 uv) {
+	vec2 flow_uv = flow_coordinates(uv);
+	float smoke = texture(noise_texture, flow_uv * 0.72).r;
+	float drift = texture(noise_texture, flow_uv * 1.18 + vec2(-TIME * flow_speed * 0.08, TIME * flow_speed * 0.05)).r;
+	vec2 p = uv - vec2(0.5);
+	float phase = (p.y * wave_frequency + p.x * wave_frequency * 0.38 + (smoke - 0.5) * 0.55 - TIME * flow_speed * 0.42) * TAU_VALUE;
+	float wave = sin(phase) * 0.5 + 0.5;
+	float smooth_wave = smoothstep(0.34 - wave_softness, 0.74 + wave_softness, wave);
+	float soft_noise = pow(clamp(smoothstep(0.10, 1.0, drift), 0.0, 1.0), noise_contrast);
+	float shaped = mix(smooth_wave, soft_noise, wave_noise_mix);
+	return clamp(shaped, 0.0, 1.0);
 }
 
 void fragment() {
-	float path = UV.x;
-	float radial = UV.y;
-	float time = TIME + time_offset * 11.0;
+	vec4 mask = texture(TEXTURE, UV);
+	float solid = smoothstep(alpha_threshold, alpha_threshold + 0.08, mask.a);
+	float transparent = 1.0 - solid;
 
-	float inner_fade = smoothstep(0.00, 0.18, radial);
-	float outer_fade = 1.0 - smoothstep(0.90, 1.0, radial);
-	float ring_mask = inner_fade * outer_fade;
-	float center_line = clamp(1.0 - abs(radial * 2.0 - 1.0), 0.0, 1.0);
-	float sharp_line = pow(center_line, 2.65);
-	float soft_body = pow(center_line, 0.52);
-	float outer_halo = smoothstep(0.22, 0.84, radial) * (1.0 - smoothstep(0.88, 1.0, radial));
+	float glow_sum = 0.0;
+	float glow_weight_sum = 0.0;
+	float outline_mask = 0.0;
+	for (int i = 1; i <= GLOW_STEPS; i++) {
+		float t = (float(i) - 0.5) / float(GLOW_STEPS);
+		float radius = mix(1.0, glow_radius_px, t);
+		vec2 step_px = TEXTURE_PIXEL_SIZE * radius;
+		float ring_alpha = 0.0;
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(step_px.x, 0.0)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(-step_px.x, 0.0)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(0.0, step_px.y)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(0.0, -step_px.y)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(step_px.x * DIAGONAL, step_px.y * DIAGONAL)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(-step_px.x * DIAGONAL, step_px.y * DIAGONAL)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(step_px.x * DIAGONAL, -step_px.y * DIAGONAL)).a);
+		ring_alpha = max(ring_alpha, texture(TEXTURE, UV + vec2(-step_px.x * DIAGONAL, -step_px.y * DIAGONAL)).a);
+		float hit = smoothstep(alpha_threshold, alpha_threshold + 0.16, ring_alpha);
+		float feather = pow(max(1.0 - t, 0.0), feather_power);
+		float glow_weight = mix(1.15, 0.35, t);
+		float outline = exp(-pow((radius - outline_radius_px) / max(outline_radius_px * 0.68, 1.0), 2.0));
+		glow_sum += hit * feather * glow_weight;
+		glow_weight_sum += glow_weight;
+		outline_mask = max(outline_mask, hit * outline);
+	}
+	float glow_mask = clamp(glow_sum / max(glow_weight_sum * 0.42, 0.001), 0.0, 1.0);
 
-	float head_a = fract(time * flow_speed + time_offset);
-	float head_b = fract(time * flow_speed * 0.58 + time_offset + 0.43);
-	float band_a = comet(path, head_a, primary_width, primary_trail);
-	float band_b = comet(path, head_b, primary_width * 1.55, primary_trail * 0.72) * secondary_strength;
-	float stream = clamp(max(band_a, band_b), 0.0, 1.35);
-	float pulse = 1.0 + sin(time * 2.15 + time_offset * 6.28318) * pulse_strength;
+	vec2 inner_step = TEXTURE_PIXEL_SIZE * 2.25;
+	float inner_min = 1.0;
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(inner_step.x, 0.0)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(-inner_step.x, 0.0)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(0.0, inner_step.y)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(0.0, -inner_step.y)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(inner_step.x * DIAGONAL, inner_step.y * DIAGONAL)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(-inner_step.x * DIAGONAL, inner_step.y * DIAGONAL)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(inner_step.x * DIAGONAL, -inner_step.y * DIAGONAL)).a);
+	inner_min = min(inner_min, texture(TEXTURE, UV + vec2(-inner_step.x * DIAGONAL, -inner_step.y * DIAGONAL)).a);
+	float near_transparent = 1.0 - smoothstep(alpha_threshold, alpha_threshold + 0.12, inner_min);
+	float inner_edge = solid * near_transparent;
+	float flow = moving_noise(UV);
+	float outside_glow = transparent * glow_mask;
+	float outside_outline = transparent * outline_mask;
+	float outline_flow = mix(1.0, clamp(flow, 0.38, 1.42), outline_flow_strength);
 
-	float base = base_alpha * (soft_body * 0.42 + outer_halo * halo_strength);
-	float band_body = stream * (soft_body * 0.78 + outer_halo * 0.62);
-	float hot_line = stream * sharp_line * line_strength;
-	float energy = base + band_body + hot_line;
-	float alpha = clamp(ring_mask * energy * opacity * pulse, 0.0, 1.0);
-	vec3 glow = mix(glow_color.rgb, hot_color.rgb, clamp(stream * 0.82 + hot_line * 0.8, 0.0, 1.0));
+	float edge_energy = outside_outline * outline_opacity * outline_flow + outside_glow * glow_opacity * (0.24 + flow * 1.02);
+	float glow_alpha = clamp(edge_energy, 0.0, 0.92);
+	float inner_alpha = inner_edge * inner_edge_strength * (0.58 + flow * 0.42);
+	vec3 glow_rgb = mix(glow_color.rgb, hot_color.rgb, clamp(outside_outline * 0.58 + flow * 0.32, 0.0, 1.0));
+	glow_rgb += hot_color.rgb * outside_outline * 0.20;
 
-	COLOR = vec4(glow * alpha * glow_intensity, alpha);
+	float alpha = max(glow_alpha * transparent, inner_alpha);
+	COLOR = vec4(glow_rgb * alpha, alpha);
 }

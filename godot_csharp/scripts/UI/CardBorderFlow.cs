@@ -1,6 +1,5 @@
 using Godot;
 using System;
-using System.Collections.Generic;
 
 public enum CardBorderFlowMode
 {
@@ -10,12 +9,10 @@ public enum CardBorderFlowMode
 	Pending
 }
 
-public partial class CardBorderFlow : MeshInstance2D
+public partial class CardBorderFlow : TextureRect
 {
 	[Export] public float CornerRadius { get; set; } = 24.0f;
-	[Export] public float BorderWidth { get; set; } = 24.0f;
-	[Export] public float OuterPadding { get; set; } = 10.0f;
-	[Export] public int CornerSegments { get; set; } = 18;
+	[Export] public float GlowPadding { get; set; } = 58.0f;
 
 	private static readonly FlowPreset HiddenPreset = new(
 		new Color(0.0f, 0.0f, 0.0f, 0.0f),
@@ -25,71 +22,88 @@ public partial class CardBorderFlow : MeshInstance2D
 		0.0f,
 		0.0f,
 		0.0f,
-		0.045f,
-		0.30f,
 		0.0f,
-		0.0f,
-		0.0f
+		1.45f,
+		1.25f,
+		0.92f,
+		0.018f,
+		2.8f,
+		0.18f,
+		0.20f
 	);
 
 	private static readonly FlowPreset UsablePreset = new(
-		new Color(0.18f, 0.88f, 0.36f, 1.0f),
-		new Color(0.76f, 1.0f, 0.34f, 1.0f),
-		0.18f,
-		1.05f,
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		0.62f,
-		0.09f,
-		0.10f,
-		0.045f,
-		0.30f,
-		0.30f,
-		0.34f,
-		0.18f
+		0.82f,
+		0.68f,
+		0.22f,
+		0.42f,
+		36.0f,
+		1.45f,
+		1.25f,
+		0.92f,
+		0.018f,
+		2.8f,
+		0.18f,
+		0.20f
 	);
 
 	private static readonly FlowPreset SelectedPreset = new(
-		new Color(0.30f, 0.82f, 1.0f, 1.0f),
-		new Color(0.88f, 1.0f, 1.0f, 1.0f),
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
+		0.72f,
+		0.94f,
+		0.78f,
 		0.24f,
-		1.18f,
-		0.82f,
-		0.13f,
-		0.18f,
-		0.052f,
-		0.32f,
-		0.38f,
 		0.48f,
-		0.26f
+		38.0f,
+		1.36f,
+		1.18f,
+		0.86f,
+		0.016f,
+		2.55f,
+		0.14f,
+		0.24f
 	);
 
 	private static readonly FlowPreset PendingPreset = new(
-		new Color(0.36f, 0.88f, 1.0f, 1.0f),
-		new Color(0.96f, 1.0f, 0.58f, 1.0f),
-		0.34f,
-		1.28f,
-		0.92f,
-		0.16f,
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
+		new Color(0.13f, 1.0f, 0.38f, 1.0f),
+		0.86f,
+		1.05f,
+		0.86f,
 		0.28f,
-		0.058f,
-		0.34f,
-		0.48f,
-		0.56f,
-		0.34f
+		0.54f,
+		40.0f,
+		1.28f,
+		1.05f,
+		0.82f,
+		0.014f,
+		2.20f,
+		0.12f,
+		0.28f
 	);
 
 	private ShaderMaterial? _flowMaterial;
 	private CardBorderFlowMode _mode = CardBorderFlowMode.Off;
-	private Vector2 _lastMeshSize = new(-1.0f, -1.0f);
+	private Vector2 _lastCardSize = new(-1.0f, -1.0f);
 	private float _timeOffset;
 
 	public override void _Ready()
 	{
+		MouseFilter = MouseFilterEnum.Ignore;
+		ExpandMode = ExpandModeEnum.IgnoreSize;
+		StretchMode = StretchModeEnum.Scale;
+
 		if (Material is ShaderMaterial shaderMaterial)
 		{
 			_flowMaterial = shaderMaterial.Duplicate() as ShaderMaterial;
 			Material = _flowMaterial;
 		}
 
+		SetShaderParameter("noise_texture", CreateNoiseTexture());
 		SetMode(_mode);
 		SetShaderParameter("time_offset", _timeOffset);
 	}
@@ -107,20 +121,25 @@ public partial class CardBorderFlow : MeshInstance2D
 		ApplyPreset(PresetFor(mode));
 	}
 
-	public void RefreshMesh(Vector2 cardSize)
+	public void RefreshLayout(Vector2 cardSize)
 	{
 		if (cardSize.X <= 1.0f || cardSize.Y <= 1.0f)
 		{
-			Mesh = null;
-			_lastMeshSize = new Vector2(-1.0f, -1.0f);
+			Texture = null;
+			_lastCardSize = new Vector2(-1.0f, -1.0f);
 			return;
 		}
 
-		if (Mesh != null && _lastMeshSize.IsEqualApprox(cardSize))
+		var padding = Mathf.Max(0.0f, GlowPadding);
+		Position = -Vector2.One * padding;
+		Size = cardSize + Vector2.One * padding * 2.0f;
+		CustomMinimumSize = Vector2.Zero;
+
+		if (Texture != null && _lastCardSize.IsEqualApprox(cardSize))
 			return;
 
-		Mesh = BuildRoundedBorderMesh(cardSize, BorderWidth, OuterPadding, CornerRadius, Math.Max(3, CornerSegments));
-		_lastMeshSize = cardSize;
+		Texture = CreateMaskTexture(cardSize, padding, CornerRadius);
+		_lastCardSize = cardSize;
 	}
 
 	private void ApplyPreset(FlowPreset preset)
@@ -128,15 +147,18 @@ public partial class CardBorderFlow : MeshInstance2D
 		SetShaderParameter("glow_color", preset.GlowColor);
 		SetShaderParameter("hot_color", preset.HotColor);
 		SetShaderParameter("flow_speed", preset.FlowSpeed);
-		SetShaderParameter("glow_intensity", preset.GlowIntensity);
-		SetShaderParameter("opacity", preset.Opacity);
-		SetShaderParameter("base_alpha", preset.BaseAlpha);
-		SetShaderParameter("pulse_strength", preset.PulseStrength);
-		SetShaderParameter("primary_width", preset.PrimaryWidth);
-		SetShaderParameter("primary_trail", preset.PrimaryTrail);
-		SetShaderParameter("secondary_strength", preset.SecondaryStrength);
-		SetShaderParameter("halo_strength", preset.HaloStrength);
-		SetShaderParameter("line_strength", preset.LineStrength);
+		SetShaderParameter("glow_opacity", preset.GlowOpacity);
+		SetShaderParameter("outline_opacity", preset.OutlineOpacity);
+		SetShaderParameter("outline_flow_strength", preset.OutlineFlowStrength);
+		SetShaderParameter("inner_edge_strength", preset.InnerEdgeStrength);
+		SetShaderParameter("glow_radius_px", preset.GlowRadiusPx);
+		SetShaderParameter("feather_power", preset.FeatherPower);
+		SetShaderParameter("noise_scale", preset.NoiseScale);
+		SetShaderParameter("noise_contrast", preset.NoiseContrast);
+		SetShaderParameter("flow_warp", preset.FlowWarp);
+		SetShaderParameter("wave_frequency", preset.WaveFrequency);
+		SetShaderParameter("wave_noise_mix", preset.WaveNoiseMix);
+		SetShaderParameter("wave_softness", preset.WaveSoftness);
 	}
 
 	private void SetShaderParameter(string name, Variant value)
@@ -155,6 +177,67 @@ public partial class CardBorderFlow : MeshInstance2D
 		};
 	}
 
+	private static NoiseTexture2D CreateNoiseTexture()
+	{
+		var noise = new FastNoiseLite
+		{
+			Seed = 2407,
+			NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin,
+			Frequency = 0.014f,
+			FractalType = FastNoiseLite.FractalTypeEnum.Fbm,
+			FractalOctaves = 2,
+			FractalLacunarity = 2.08f,
+			FractalGain = 0.35f
+		};
+
+		return new NoiseTexture2D
+		{
+			Width = 256,
+			Height = 256,
+			Seamless = true,
+			Normalize = true,
+			Noise = noise
+		};
+	}
+
+	private static Texture2D CreateMaskTexture(Vector2 cardSize, float padding, float cornerRadius)
+	{
+		var width = Math.Max(1, Mathf.CeilToInt(cardSize.X + padding * 2.0f));
+		var height = Math.Max(1, Mathf.CeilToInt(cardSize.Y + padding * 2.0f));
+		var image = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
+		var cardOrigin = Vector2.One * padding;
+		var halfSize = cardSize * 0.5f;
+
+		for (var y = 0; y < height; y++)
+		{
+			for (var x = 0; x < width; x++)
+			{
+				var local = new Vector2(x, y) - cardOrigin;
+				var distance = RoundedRectDistance(local - halfSize, halfSize, cornerRadius);
+				var alpha = 1.0f - SmoothStep(-0.4f, 1.6f, distance);
+				image.SetPixel(x, y, alpha <= 0.001f ? Colors.Transparent : new Color(1.0f, 1.0f, 1.0f, alpha));
+			}
+		}
+
+		return ImageTexture.CreateFromImage(image);
+	}
+
+	private static float RoundedRectDistance(Vector2 point, Vector2 halfSize, float radius)
+	{
+		var clampedRadius = Mathf.Min(radius, Mathf.Min(halfSize.X, halfSize.Y));
+		var q = new Vector2(Mathf.Abs(point.X), Mathf.Abs(point.Y)) - halfSize + Vector2.One * clampedRadius;
+		return Mathf.Min(Mathf.Max(q.X, q.Y), 0.0f) + new Vector2(Mathf.Max(q.X, 0.0f), Mathf.Max(q.Y, 0.0f)).Length() - clampedRadius;
+	}
+
+	private static float SmoothStep(float from, float to, float value)
+	{
+		if (Mathf.IsEqualApprox(from, to))
+			return value < from ? 0.0f : 1.0f;
+
+		var t = Mathf.Clamp((value - from) / (to - from), 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
 	private static float StableTimeOffset(int cardInstanceId, int handIndex)
 	{
 		unchecked
@@ -169,150 +252,57 @@ public partial class CardBorderFlow : MeshInstance2D
 		}
 	}
 
-	private static ArrayMesh BuildRoundedBorderMesh(Vector2 size, float borderWidth, float outerPadding, float cornerRadius, int cornerSegments)
-	{
-		var width = Mathf.Max(1.0f, borderWidth);
-		var padding = Mathf.Clamp(outerPadding, 0.0f, Mathf.Max(0.0f, width - 1.0f));
-		var maxInset = Mathf.Max(1.0f, Mathf.Min(size.X, size.Y) * 0.45f);
-		var innerInset = Mathf.Clamp(width - padding, 1.0f, maxInset);
-		var outerRect = new Rect2(
-			new Vector2(-padding, -padding),
-			size + Vector2.One * padding * 2.0f
-		);
-		var innerRect = new Rect2(
-			new Vector2(innerInset, innerInset),
-			size - Vector2.One * innerInset * 2.0f
-		);
-		var outer = RoundedRectPath(outerRect, cornerRadius + padding, cornerSegments);
-		var inner = RoundedRectPath(innerRect, Mathf.Max(1.0f, cornerRadius - innerInset), cornerSegments);
-		var count = Math.Min(outer.Count, inner.Count);
-		var centerPath = new Vector2[count];
-		var cumulativeLength = new float[count + 1];
-
-		for (var index = 0; index < count; index++)
-			centerPath[index] = (outer[index] + inner[index]) * 0.5f;
-		for (var index = 1; index <= count; index++)
-			cumulativeLength[index] = cumulativeLength[index - 1] + centerPath[index - 1].DistanceTo(centerPath[index % count]);
-
-		var totalLength = Mathf.Max(0.001f, cumulativeLength[count]);
-		var vertices = new Vector3[(count + 1) * 2];
-		var uvs = new Vector2[(count + 1) * 2];
-		var indices = new int[count * 6];
-
-		for (var index = 0; index <= count; index++)
-		{
-			var sourceIndex = index % count;
-			var vertexBase = index * 2;
-			var u = cumulativeLength[index] / totalLength;
-
-			vertices[vertexBase] = ToVector3(inner[sourceIndex]);
-			vertices[vertexBase + 1] = ToVector3(outer[sourceIndex]);
-			uvs[vertexBase] = new Vector2(u, 0.0f);
-			uvs[vertexBase + 1] = new Vector2(u, 1.0f);
-
-			if (index >= count)
-				continue;
-
-			var triangleBase = index * 6;
-			indices[triangleBase] = vertexBase;
-			indices[triangleBase + 1] = vertexBase + 2;
-			indices[triangleBase + 2] = vertexBase + 1;
-			indices[triangleBase + 3] = vertexBase + 1;
-			indices[triangleBase + 4] = vertexBase + 2;
-			indices[triangleBase + 5] = vertexBase + 3;
-		}
-
-		var arrays = new Godot.Collections.Array();
-		arrays.Resize((int)Mesh.ArrayType.Max);
-		arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-		arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-		arrays[(int)Mesh.ArrayType.Index] = indices;
-
-		var mesh = new ArrayMesh();
-		mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-		return mesh;
-	}
-
-	private static List<Vector2> RoundedRectPath(Rect2 rect, float radius, int cornerSegments)
-	{
-		var result = new List<Vector2>(cornerSegments * 4 + 5);
-		var clampedRadius = Mathf.Clamp(radius, 1.0f, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f);
-		var left = rect.Position.X;
-		var top = rect.Position.Y;
-		var right = rect.Position.X + rect.Size.X;
-		var bottom = rect.Position.Y + rect.Size.Y;
-		var centerX = rect.Position.X + rect.Size.X * 0.5f;
-
-		result.Add(new Vector2(centerX, bottom));
-		result.Add(new Vector2(right - clampedRadius, bottom));
-		AppendArc(result, new Vector2(right - clampedRadius, bottom - clampedRadius), Mathf.Pi * 0.5f, 0.0f, clampedRadius, cornerSegments, true);
-		result.Add(new Vector2(right, top + clampedRadius));
-		AppendArc(result, new Vector2(right - clampedRadius, top + clampedRadius), 0.0f, -Mathf.Pi * 0.5f, clampedRadius, cornerSegments, true);
-		result.Add(new Vector2(left + clampedRadius, top));
-		AppendArc(result, new Vector2(left + clampedRadius, top + clampedRadius), -Mathf.Pi * 0.5f, -Mathf.Pi, clampedRadius, cornerSegments, true);
-		result.Add(new Vector2(left, bottom - clampedRadius));
-		AppendArc(result, new Vector2(left + clampedRadius, bottom - clampedRadius), Mathf.Pi, Mathf.Pi * 0.5f, clampedRadius, cornerSegments, true);
-		return result;
-	}
-
-	private static void AppendArc(List<Vector2> points, Vector2 center, float startAngle, float endAngle, float radius, int segments, bool skipFirst)
-	{
-		var startIndex = skipFirst ? 1 : 0;
-		for (var index = startIndex; index <= segments; index++)
-		{
-			var t = index / (float)segments;
-			var angle = Mathf.Lerp(startAngle, endAngle, t);
-			points.Add(center + Vector2.Right.Rotated(angle) * radius);
-		}
-	}
-
-	private static Vector3 ToVector3(Vector2 value)
-	{
-		return new Vector3(value.X, value.Y, 0.0f);
-	}
-
 	private readonly struct FlowPreset
 	{
 		public readonly Color GlowColor;
 		public readonly Color HotColor;
 		public readonly float FlowSpeed;
-		public readonly float GlowIntensity;
-		public readonly float Opacity;
-		public readonly float BaseAlpha;
-		public readonly float PulseStrength;
-		public readonly float PrimaryWidth;
-		public readonly float PrimaryTrail;
-		public readonly float SecondaryStrength;
-		public readonly float HaloStrength;
-		public readonly float LineStrength;
+		public readonly float GlowOpacity;
+		public readonly float OutlineOpacity;
+		public readonly float OutlineFlowStrength;
+		public readonly float InnerEdgeStrength;
+		public readonly float GlowRadiusPx;
+		public readonly float FeatherPower;
+		public readonly float NoiseScale;
+		public readonly float NoiseContrast;
+		public readonly float FlowWarp;
+		public readonly float WaveFrequency;
+		public readonly float WaveNoiseMix;
+		public readonly float WaveSoftness;
 
 		public FlowPreset(
 			Color glowColor,
 			Color hotColor,
 			float flowSpeed,
-			float glowIntensity,
-			float opacity,
-			float baseAlpha,
-			float pulseStrength,
-			float primaryWidth,
-			float primaryTrail,
-			float secondaryStrength,
-			float haloStrength,
-			float lineStrength
+			float glowOpacity,
+			float outlineOpacity,
+			float outlineFlowStrength,
+			float innerEdgeStrength,
+			float glowRadiusPx,
+			float featherPower,
+			float noiseScale,
+			float noiseContrast,
+			float flowWarp,
+			float waveFrequency,
+			float waveNoiseMix,
+			float waveSoftness
 		)
 		{
 			GlowColor = glowColor;
 			HotColor = hotColor;
 			FlowSpeed = flowSpeed;
-			GlowIntensity = glowIntensity;
-			Opacity = opacity;
-			BaseAlpha = baseAlpha;
-			PulseStrength = pulseStrength;
-			PrimaryWidth = primaryWidth;
-			PrimaryTrail = primaryTrail;
-			SecondaryStrength = secondaryStrength;
-			HaloStrength = haloStrength;
-			LineStrength = lineStrength;
+			GlowOpacity = glowOpacity;
+			OutlineOpacity = outlineOpacity;
+			OutlineFlowStrength = outlineFlowStrength;
+			InnerEdgeStrength = innerEdgeStrength;
+			GlowRadiusPx = glowRadiusPx;
+			FeatherPower = featherPower;
+			NoiseScale = noiseScale;
+			NoiseContrast = noiseContrast;
+			FlowWarp = flowWarp;
+			WaveFrequency = waveFrequency;
+			WaveNoiseMix = waveNoiseMix;
+			WaveSoftness = waveSoftness;
 		}
 	}
 }
