@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/comic_card.gd" id="1_comic_card"]
+
+[node name="ComicCard" type="Control"]
+custom_minimum_size = Vector2(260, 360)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 260.0
+offset_bottom = 360.0
+script = ExtResource("1_comic_card")
+card_name = "卡牌名称"
+card_description = "卡牌描述效果"
+card_family = "growth"

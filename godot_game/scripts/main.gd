@@ -286,6 +286,23 @@ func _build_header() -> Control:
 	_apply_button_style(restart, COLOR_PANEL_LIGHT, Color("2d4358"), COLOR_TEXT)
 	restart.pressed.connect(start_new_game)
 	header.add_child(restart)
+
+	var demo_btn := Button.new()
+	demo_btn.text = "卡牌风格演示"
+	demo_btn.custom_minimum_size = Vector2(116, 42)
+	_apply_button_style(demo_btn, Color("235b47"), Color("2e7d5f"), COLOR_TEXT)
+	demo_btn.tooltip_text = "查看复刻 card.png 风格的卡牌演示"
+	demo_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/card_style_demo.tscn"))
+	header.add_child(demo_btn)
+
+	var guide_demo_btn := Button.new()
+	guide_demo_btn.text = "引导线演示"
+	guide_demo_btn.custom_minimum_size = Vector2(116, 42)
+	_apply_button_style(guide_demo_btn, Color("6f4a1b"), Color("a86622"), COLOR_TEXT)
+	guide_demo_btn.tooltip_text = "查看波普贴纸风格的离散三次贝塞尔引导线"
+	guide_demo_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/guide_line_demo.tscn"))
+	header.add_child(guide_demo_btn)
+
 	return header
 
 

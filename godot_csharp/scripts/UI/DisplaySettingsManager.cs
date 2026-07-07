@@ -32,6 +32,7 @@ public partial class DisplaySettingsManager : Node
 		if (_window == null)
 			return;
 
+		CustomMouseCursor.Apply();
 		DisplayServer.WindowSetMinSize(MinWindowSize);
 		_window.Unresizable = !AllowWindowResize;
 		_window.Connect(Viewport.SignalName.SizeChanged, Callable.From(ApplyContentScale));

@@ -1,25 +1,11 @@
 [gd_scene format=3 uid="uid://jpn5f3kbngeq"]
 
 [ext_resource type="Script" uid="uid://70hglsrvvq55" path="res://scripts/UI/CardUI.cs" id="1_card_ui_script"]
-[ext_resource type="Shader" uid="uid://dg0yus7qyeha" path="res://shaders/card_glass_border.gdshader" id="2_glass_border_shader"]
 [ext_resource type="Script" uid="uid://bslhcaffexbxw" path="res://scripts/UI/CardBorderFlow.cs" id="3_border_flow_script"]
 [ext_resource type="Shader" uid="uid://dcgtym87n754p" path="res://shaders/card_border_flow.gdshader" id="4_border_flow_shader"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_glass_border"]
-shader = ExtResource("2_glass_border_shader")
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0, 0, 0, 0)
-draw_center = false
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_border_flow"]
 shader = ExtResource("4_border_flow_shader")
-shader_parameter/glow_color = Color(0.13, 1, 0.38, 1)
-shader_parameter/hot_color = Color(0.13, 1, 0.38, 1)
 shader_parameter/outline_radius_px = 4.2
 shader_parameter/edge_inset_px = 2.0
 shader_parameter/glow_radius_px = 36.0
@@ -36,13 +22,51 @@ shader_parameter/flow_warp = 0.018
 shader_parameter/wave_frequency = 2.8
 shader_parameter/wave_noise_mix = 0.18
 shader_parameter/wave_softness = 0.2
+shader_parameter/outer_edge_noise_px = 9.0
+shader_parameter/outer_edge_noise_scale = 0.82
+shader_parameter/outer_edge_noise_speed = 0.34
+shader_parameter/outer_edge_noise_detail_mix = 0.28
+shader_parameter/time_offset = 0.0
+shader_parameter/glow_color = Color(0.13, 1, 0.38, 1)
+shader_parameter/hot_color = Color(0.13, 1, 0.38, 1)
 shader_parameter/glow_opacity = 0.82
 shader_parameter/outline_opacity = 0.68
 shader_parameter/outline_flow_strength = 0.22
 shader_parameter/outline_breath_strength = 0.28
 shader_parameter/outline_breath_speed = 0.42
 shader_parameter/inner_edge_strength = 0.18
-shader_parameter/time_offset = 0.0
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_card"]
+viewport_path = NodePath("CardRenderViewport")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.972549, 0.92549, 0.764706, 1)
+draw_center = true
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_black_frame"]
+bg_color = Color(0.045, 0.038, 0.032, 1)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_content"]
+bg_color = Color(0.972549, 0.92549, 0.764706, 1)
+draw_center = true
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_illustration_slot"]
+bg_color = Color(0.0313726, 0.54902, 0.584314, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_shield"]
 bg_color = Color(0, 0, 0, 0)
@@ -58,24 +82,32 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_card_ui_script")
 
-[node name="CardBorderFlow" type="TextureRect" parent="."]
+[node name="CardRenderViewport" type="SubViewport" parent="."]
 unique_name_in_owner = true
-visible = false
-mouse_filter = 2
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(944, 1216)
+msaa_2d = 2
+render_target_update_mode = 4
+
+[node name="CardRenderRoot" type="Control" parent="CardRenderViewport"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(356, 492)
+layout_mode = 0
+offset_left = 116.0
+offset_top = 116.0
+offset_right = 472.0
+offset_bottom = 608.0
+scale = Vector2(2, 2)
+
+[node name="CardBorderFlow" type="TextureRect" parent="CardRenderViewport/CardRenderRoot" unique_id=1031029942]
+unique_name_in_owner = true
 material = SubResource("ShaderMaterial_border_flow")
+layout_mode = 0
+mouse_filter = 2
 script = ExtResource("3_border_flow_script")
 
-[node name="GlassBackground" type="ColorRect" parent="."]
-material = SubResource("ShaderMaterial_glass_border")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="CardBackground" type="PanelContainer" parent="." unique_id=111689957]
+[node name="CardBackground" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot" unique_id=111689957]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -89,62 +121,106 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 
-[node name="Margin" type="MarginContainer" parent="CardBackground" unique_id=1362374431]
+[node name="OuterPaperMargin" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground" unique_id=1362374431]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="BlackFrame" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_black_frame")
+
+[node name="FrameInset" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="ContentSurface" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_content")
+
+[node name="ContentBox" type="VBoxContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface" unique_id=1916071161]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="TitleBand" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox"]
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 0
 theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_bottom = 0
 
-[node name="Box" type="VBoxContainer" parent="CardBackground/Margin" unique_id=1916071161]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Header" type="HBoxContainer" parent="CardBackground/Margin/Box" unique_id=1314058219]
-layout_mode = 2
-
-[node name="Spacer" type="Control" parent="CardBackground/Margin/Box/Header" unique_id=1594952939]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TypeLabel" type="Label" parent="CardBackground/Margin/Box/Header" unique_id=591696548]
+[node name="NameLabel" type="Label" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox/TitleBand" unique_id=2136786109]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
-theme_override_font_sizes/font_size = 24
-text = "分裂"
-horizontal_alignment = 2
-vertical_alignment = 1
-
-[node name="Spacer_Middle" type="Control" parent="CardBackground/Margin/Box" unique_id=2004174890]
-custom_minimum_size = Vector2(0, 20)
-layout_mode = 2
-
-[node name="NameLabel" type="Label" parent="CardBackground/Margin/Box" unique_id=2136786109]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_font_sizes/font_size = 36
+theme_override_colors/font_color = Color(0.045, 0.038, 0.032, 1)
+theme_override_font_sizes/font_size = 34
 text = "分裂"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Spacer_Middle2" type="Control" parent="CardBackground/Margin/Box" unique_id=745746851]
-custom_minimum_size = Vector2(0, 16)
+[node name="TitleStroke" type="ColorRect" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox"]
+custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
+mouse_filter = 2
+color = Color(0.045, 0.038, 0.032, 1)
 
-[node name="DescLabel" type="RichTextLabel" parent="CardBackground/Margin/Box" unique_id=380412363]
+[node name="IllustrationSlot" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox" unique_id=745746851]
+custom_minimum_size = Vector2(0, 212)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_illustration_slot")
+
+[node name="ImageStroke" type="ColorRect" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.045, 0.038, 0.032, 1)
+
+[node name="DescriptionBand" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
+
+[node name="DescLabel" type="RichTextLabel" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox/DescriptionBand" unique_id=380412363]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_colors/default_color = Color(0.760784, 0.760784, 0.709804, 1)
-theme_override_font_sizes/normal_font_size = 26
+theme_override_colors/default_color = Color(0.045, 0.038, 0.032, 1)
+theme_override_font_sizes/normal_font_size = 24
 bbcode_enabled = true
 text = "史莱姆分裂。"
 fit_content = true
 scroll_active = false
 autowrap_mode = 2
+
+[node name="TypeLabel" type="Label" parent="CardRenderViewport/CardRenderRoot" unique_id=591696548]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
+theme_override_font_sizes/font_size = 24
+text = "分裂"
+
+[node name="CardTexture" type="TextureRect" parent="."]
+unique_name_in_owner = true
+texture = SubResource("ViewportTexture_card")
+layout_mode = 0
+offset_left = -58.0
+offset_top = -58.0
+offset_right = 414.0
+offset_bottom = 550.0
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
 
 [node name="ClickShield" type="Button" parent="." unique_id=593147663]
 unique_name_in_owner = true

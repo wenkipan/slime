@@ -3,11 +3,17 @@ using SlimeBottle.Runtime;
 
 public partial class CardUI : Control
 {
+	private const float RenderScale = 2.0f;
+	private const float RenderPadding = 58.0f;
+
 	[Signal] public delegate void CardHoveredEventHandler(CardUI card, bool isHovered);
 	[Signal] public delegate void CardButtonDownEventHandler(CardUI card);
 	[Signal] public delegate void CardButtonUpEventHandler(CardUI card);
 	[Signal] public delegate void CardPressedEventHandler(CardUI card);
 
+	private SubViewport _cardRenderViewport = null!;
+	private Control _cardRenderRoot = null!;
+	private TextureRect _cardTexture = null!;
 	private PanelContainer _cardBackground = null!;
 	private CardBorderFlow _borderFlow = null!;
 	private Label _typeLabel = null!;
@@ -29,6 +35,9 @@ public partial class CardUI : Control
 
 	public override void _Ready()
 	{
+		_cardRenderViewport = GetNode<SubViewport>("%CardRenderViewport");
+		_cardRenderRoot = GetNode<Control>("%CardRenderRoot");
+		_cardTexture = GetNode<TextureRect>("%CardTexture");
 		_cardBackground = GetNode<PanelContainer>("%CardBackground");
 		_typeLabel = GetNode<Label>("%TypeLabel");
 		_nameLabel = GetNode<Label>("%NameLabel");
@@ -36,7 +45,11 @@ public partial class CardUI : Control
 		_clickShield = GetNode<Button>("%ClickShield");
 		_normalPanelStyle = _cardBackground.GetThemeStylebox("panel");
 		_borderFlow = GetNode<CardBorderFlow>("%CardBorderFlow");
-		Resized += RefreshBorderFlowLayout;
+		_cardTexture.Texture = _cardRenderViewport.GetTexture();
+		_cardTexture.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+		_cardTexture.StretchMode = TextureRect.StretchModeEnum.Scale;
+		_cardTexture.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+		Resized += RefreshRenderLayout;
 
 		_clickShield.MouseEntered += () => EmitSignal(SignalName.CardHovered, this, true);
 		_clickShield.MouseExited += () => EmitSignal(SignalName.CardHovered, this, false);
@@ -58,7 +71,7 @@ public partial class CardUI : Control
 
 		// 设置 Pivot 为底部中央，让堆叠偏转和悬停拉直时卡牌底部相对稳定
 		PivotOffset = new Vector2(Size.X / 2.0f, Size.Y);
-		RefreshBorderFlowLayout();
+		RefreshRenderLayout();
 	}
 
 	public override void _Process(double delta)
@@ -135,14 +148,44 @@ public partial class CardUI : Control
 			: disabled ? CardBorderFlowMode.Off : CardBorderFlowMode.Usable);
 	}
 
-	private void RefreshBorderFlowLayout()
+	private void RefreshRenderLayout()
+	{
+		if (_cardRenderViewport == null || _cardRenderRoot == null || _cardTexture == null)
+			return;
+
+		var size = CardVisualSize();
+		var paddedSize = size + Vector2.One * RenderPadding * 2.0f;
+		_cardRenderViewport.Size = new Vector2I(CeilToInt(paddedSize.X * RenderScale), CeilToInt(paddedSize.Y * RenderScale));
+		_cardRenderRoot.Position = Vector2.One * RenderPadding * RenderScale;
+		_cardRenderRoot.Scale = Vector2.One * RenderScale;
+		_cardRenderRoot.Size = size;
+		_cardRenderRoot.CustomMinimumSize = size;
+
+		_cardTexture.Position = -Vector2.One * RenderPadding;
+		_cardTexture.Size = paddedSize;
+		_cardTexture.CustomMinimumSize = Vector2.Zero;
+
+		RefreshBorderFlowLayout(size);
+	}
+
+	private Vector2 CardVisualSize()
+	{
+		var size = Size;
+		if (size.X <= 1.0f || size.Y <= 1.0f)
+			size = CustomMinimumSize;
+		return size;
+	}
+
+	private void RefreshBorderFlowLayout(Vector2 size)
 	{
 		if (_borderFlow == null)
 			return;
 
-		var size = Size;
-		if (size.X <= 1.0f || size.Y <= 1.0f)
-			size = CustomMinimumSize;
 		_borderFlow.RefreshLayout(size);
+	}
+
+	private static int CeilToInt(float value)
+	{
+		return (int)Mathf.Ceil(value);
 	}
 }

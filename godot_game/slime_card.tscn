@@ -1,0 +1,174 @@
+[gd_scene load_steps=2 format=3 uid="uid://slime_bite_card"]
+
+[sub_resource type="GDScript" id="GDScript_slime_bite_card"]
+script/source = "@tool
+extends Control
+
+@export var cost: int = 2:
+	set(value):
+		cost = value
+		queue_redraw()
+
+@export var title: String = \"吞噬\":
+	set(value):
+		title = value
+		queue_redraw()
+
+@export var damage: int = 7:
+	set(value):
+		damage = value
+		queue_redraw()
+
+const CARD_SIZE: Vector2 = Vector2(260.0, 372.0)
+
+func _ready() -> void:
+	custom_minimum_size = CARD_SIZE
+	queue_redraw()
+
+func _draw() -> void:
+	var draw_size: Vector2 = size
+	if draw_size.x <= 0.0 or draw_size.y <= 0.0:
+		draw_size = CARD_SIZE
+	var ratio: float = min(draw_size.x / CARD_SIZE.x, draw_size.y / CARD_SIZE.y)
+	var offset: Vector2 = (draw_size - CARD_SIZE * ratio) * 0.5
+	draw_set_transform(offset, 0.0, Vector2(ratio, ratio))
+	_draw_card()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_card() -> void:
+	var ink: Color = Color(0.04, 0.04, 0.035)
+	var paper: Color = Color(0.99, 0.93, 0.82)
+	var panel: Color = Color(0.02, 0.58, 0.64)
+	var pink: Color = Color(0.96, 0.17, 0.49)
+	var green: Color = Color(0.36, 0.78, 0.36)
+	var green_dark: Color = Color(0.14, 0.56, 0.32)
+	var yellow: Color = Color(1.0, 0.86, 0.18)
+
+	_box(Rect2(10, 8, 240, 352), 20, paper, ink, 5)
+	_halftone(Rect2(18, 17, 224, 69), Color(0.12, 0.09, 0.06, 0.16), 7)
+	_halftone(Rect2(18, 231, 224, 112), Color(0.12, 0.09, 0.06, 0.13), 7)
+
+	draw_line(Vector2(24, 86), Vector2(237, 86), ink, 4.0, true)
+	_box(Rect2(25, 91, 210, 139), 2, panel, ink, 4)
+	_halftone(Rect2(30, 95, 200, 129), Color(0.0, 0.16, 0.18, 0.23), 10)
+
+	_jagged_burst(Vector2(65, 132), 45, yellow)
+	_jagged_burst(Vector2(209, 154), 36, yellow)
+	_draw_slime(green, green_dark, ink)
+	_draw_star(Vector2(225, 337), 17, yellow, ink)
+
+	_box(Rect2(21, 30, 56, 56), 28, pink, ink, 5)
+	_draw_text(str(cost), Rect2(23, 31, 51, 54), 40, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, true)
+	_draw_text(title, Rect2(81, 34, 130, 40), 25, ink, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, true)
+	_draw_text(\"对一个敌方造成\", Rect2(54, 252, 152, 31), 19, ink, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, false)
+	_draw_text(str(damage), Rect2(91, 281, 23, 31), 23, Color(0.93, 0.06, 0.32), HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER, true)
+	_draw_text(\"点伤害。\", Rect2(115, 281, 83, 31), 19, ink, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER, false)
+
+	draw_line(Vector2(52, 325), Vector2(151, 325), Color(0.12, 0.09, 0.06, 0.55), 1.6, true)
+	draw_line(Vector2(157, 323), Vector2(203, 319), Color(0.12, 0.09, 0.06, 0.55), 1.6, true)
+
+func _draw_slime(green: Color, green_dark: Color, ink: Color) -> void:
+	var body: PackedVector2Array = PackedVector2Array([
+		Vector2(39, 184), Vector2(43, 155), Vector2(53, 126), Vector2(73, 99),
+		Vector2(104, 80), Vector2(139, 76), Vector2(169, 88), Vector2(191, 108),
+		Vector2(196, 129), Vector2(187, 143), Vector2(168, 146), Vector2(154, 153),
+		Vector2(143, 171), Vector2(122, 188), Vector2(91, 201), Vector2(61, 202)
+	])
+	var outline: PackedVector2Array = PackedVector2Array(body)
+	outline.append(body[0])
+	draw_colored_polygon(body, Color(0.59, 0.9, 0.48))
+	draw_polyline(outline, ink, 9.0, true)
+	draw_polyline(outline, Color(0.91, 1.0, 0.63), 4.0, true)
+
+	var shadow: PackedVector2Array = PackedVector2Array([
+		Vector2(47, 185), Vector2(68, 197), Vector2(100, 195), Vector2(128, 181),
+		Vector2(149, 161), Vector2(160, 146), Vector2(148, 160), Vector2(120, 176),
+		Vector2(89, 187), Vector2(58, 190)
+	])
+	draw_colored_polygon(shadow, Color(0.22, 0.66, 0.36, 0.6))
+
+	draw_polyline(PackedVector2Array([Vector2(71, 118), Vector2(94, 94), Vector2(129, 87), Vector2(160, 94)]), Color(0.9, 1.0, 0.67), 5.0, true)
+	draw_circle(Vector2(113, 126), 5.0, ink)
+	draw_circle(Vector2(82, 155), 4.0, Color(0.9, 1.0, 0.67, 0.8))
+	draw_circle(Vector2(101, 101), 5.0, Color(0.92, 1.0, 0.72, 0.85))
+
+	var mouth: PackedVector2Array = _ellipse(Vector2(161, 126), Vector2(31, 42), -1.25, 1.25, 34)
+	draw_colored_polygon(mouth, ink)
+	draw_circle(Vector2(182, 135), 7.0, Color(0.95, 0.97, 0.68))
+	draw_circle(Vector2(151, 93), 5.0, ink)
+
+	draw_circle(Vector2(151, 185), 37.0, Color(0.48, 0.84, 0.42))
+	draw_arc(Vector2(151, 185), 37.0, 0.1, TAU * 0.98, 72, ink, 7.0, true)
+	draw_arc(Vector2(151, 185), 35.0, 0.13, TAU * 0.98, 72, Color(0.9, 1.0, 0.61), 3.0, true)
+	draw_circle(Vector2(139, 176), 5.0, ink)
+	draw_circle(Vector2(166, 178), 5.0, ink)
+	draw_arc(Vector2(153, 188), 10.0, 0.1, PI - 0.1, 16, ink, 3.0, true)
+	draw_circle(Vector2(133, 161), 4.0, Color(0.88, 1.0, 0.64, 0.9))
+	draw_circle(Vector2(166, 159), 3.0, Color(0.88, 1.0, 0.64, 0.75))
+
+func _draw_star(center: Vector2, radius: float, fill: Color, ink: Color) -> void:
+	var points: PackedVector2Array = PackedVector2Array()
+	for i in range(10):
+		var angle: float = -PI / 2.0 + float(i) * PI / 5.0
+		var r: float = radius if i % 2 == 0 else radius * 0.48
+		points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	draw_colored_polygon(points, fill)
+	points.append(points[0])
+	draw_polyline(points, ink, 3.0, true)
+
+func _jagged_burst(center: Vector2, radius: float, color: Color) -> void:
+	var points: PackedVector2Array = PackedVector2Array()
+	for i in range(14):
+		var angle: float = -PI / 2.0 + float(i) * TAU / 14.0
+		var r: float = radius if i % 2 == 0 else radius * 0.33
+		points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	draw_colored_polygon(points, color)
+
+func _halftone(rect: Rect2, color: Color, step: int) -> void:
+	var y: float = rect.position.y
+	var row: int = 0
+	while y < rect.end.y:
+		var x: float = rect.position.x + (row % 2) * step * 0.5
+		while x < rect.end.x:
+			draw_circle(Vector2(x, y), 1.0, color)
+			x += step
+		y += step
+		row += 1
+
+func _box(rect: Rect2, radius: int, fill: Color, border: Color, border_width: int) -> void:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	style.draw_center = true
+	draw_style_box(style, rect)
+
+func _draw_text(text: String, rect: Rect2, font_size: int, color: Color, h_align: HorizontalAlignment, v_align: VerticalAlignment, bold: bool) -> void:
+	var font: Font = get_theme_default_font()
+	if font == null:
+		return
+	var height: float = font.get_height(font_size)
+	var y: float = rect.position.y + (rect.size.y - height) * 0.5 + font.get_ascent(font_size)
+	if v_align == VERTICAL_ALIGNMENT_TOP:
+		y = rect.position.y + font.get_ascent(font_size)
+	elif v_align == VERTICAL_ALIGNMENT_BOTTOM:
+		y = rect.end.y - font.get_descent(font_size)
+	draw_string(font, Vector2(rect.position.x, y), text, h_align, rect.size.x, font_size, color)
+	if bold:
+		draw_string(font, Vector2(rect.position.x + 1.0, y), text, h_align, rect.size.x, font_size, color)
+
+func _ellipse(center: Vector2, radii: Vector2, start_angle: float, end_angle: float, steps: int) -> PackedVector2Array:
+	var points: PackedVector2Array = PackedVector2Array()
+	points.append(center)
+	for i in range(steps + 1):
+		var t: float = lerp(start_angle, end_angle, float(i) / float(steps))
+		points.append(center + Vector2(cos(t) * radii.x, sin(t) * radii.y))
+	return points
+"
+
+[node name="SlimeBiteCard" type="Control"]
+custom_minimum_size = Vector2(260, 372)
+offset_right = 260.0
+offset_bottom = 372.0
+script = SubResource("GDScript_slime_bite_card")
