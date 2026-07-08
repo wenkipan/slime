@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://d1bq4ynx0pshr"]
 
 [ext_resource type="Script" uid="uid://bjgw6mqi275k3" path="res://scripts/UI/Main.cs" id="1_main"]
+[ext_resource type="Texture2D" uid="uid://cumvb3qow3olp" path="res://assets/backgrounds/v1.png" id="2_background"]
 [ext_resource type="PackedScene" path="res://scenes/ui/top_actions.tscn" id="5_actions"]
 [ext_resource type="PackedScene" uid="uid://drfo62xhrwtab" path="res://scenes/ui/bottle_field.tscn" id="6_bottle"]
 [ext_resource type="PackedScene" uid="uid://j0tntfwdh0lb" path="res://scenes/ui/hand_panel.tscn" id="9_hand"]
@@ -23,7 +24,7 @@ script = ExtResource("1_main")
 unique_name_in_owner = true
 script = ExtResource("12_display_settings")
 
-[node name="Background" type="ColorRect" parent="." unique_id=4428836]
+[node name="Background" type="TextureRect" parent="." unique_id=4428836]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,9 +32,12 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.0156863, 0.0431373, 0.054902, 1)
+texture = ExtResource("2_background")
+expand_mode = 1
+stretch_mode = 6
 
 [node name="WorkbenchShade" type="ColorRect" parent="." unique_id=1463150049]
+visible = false
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0

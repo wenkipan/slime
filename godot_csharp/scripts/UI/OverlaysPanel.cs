@@ -2,13 +2,15 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SlimeBottle.Data;
 using SlimeBottle.Runtime;
 
 public partial class OverlaysPanel : Control, IUiPanel
 {
+	private static readonly Vector2 OverlayCardSize = new(288.0f, 398.0f);
+	private static readonly Vector2 OverlayCardSlotSize = new(310.0f, 438.0f);
+
 	[Export] public PackedScene RewardChoiceButtonScene { get; set; } = null!;
-	[Export] public PackedScene DeckCardButtonScene { get; set; } = null!;
+	[Export] public PackedScene CardScene { get; set; } = null!;
 
 	private Main _main = null!;
 	private Control _rewardOverlay = null!;
@@ -17,14 +19,18 @@ public partial class OverlaysPanel : Control, IUiPanel
 	private HFlowContainer _rewardOverlayChoices = null!;
 	private Button _rewardBackButton = null!;
 	private Button _rewardSkipButton = null!;
-	private Control _deckOverlay = null!;
+	private CanvasLayer _deckOverlay = null!;
+	private Control _deckOverlayRoot = null!;
+	private ColorRect _deckOverlayShade = null!;
+	private Control _deckOverlaySurface = null!;
 	private Label _deckOverlayTitle = null!;
 	private Label _deckOverlaySubtitle = null!;
 	private HFlowContainer _deckOverlayCards = null!;
 	private Button _deckCloseButton = null!;
+	private Tween? _deckOpenTween;
 
 	public Control RewardOverlay => _rewardOverlay;
-	public Control DeckOverlay => _deckOverlay;
+	public CanvasLayer DeckOverlay => _deckOverlay;
 	public Button DeckOverlayCloseButton => _deckCloseButton;
 
 	public void InitializePanel(Main main)
@@ -32,15 +38,18 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_main = main;
 		if (RewardChoiceButtonScene == null)
 			throw new InvalidOperationException("OverlaysPanel 需要在 tscn 中配置 RewardChoiceButtonScene。");
-		if (DeckCardButtonScene == null)
-			throw new InvalidOperationException("OverlaysPanel 需要在 tscn 中配置 DeckCardButtonScene。");
+		if (CardScene == null)
+			throw new InvalidOperationException("OverlaysPanel 需要在 tscn 中配置 CardScene。");
 		_rewardOverlay = GetNode<Control>("%RewardOverlay");
 		_rewardOverlayTitle = GetNode<Label>("%RewardOverlayTitle");
 		_rewardOverlaySubtitle = GetNode<Label>("%RewardOverlaySubtitle");
 		_rewardOverlayChoices = GetNode<HFlowContainer>("%RewardOverlayChoices");
 		_rewardBackButton = GetNode<Button>("%RewardBackButton");
 		_rewardSkipButton = GetNode<Button>("%RewardSkipButton");
-		_deckOverlay = GetNode<Control>("%DeckOverlay");
+		_deckOverlay = GetNode<CanvasLayer>("%DeckOverlay");
+		_deckOverlayRoot = GetNode<Control>("%DeckOverlayRoot");
+		_deckOverlayShade = GetNode<ColorRect>("%DeckOverlayShade");
+		_deckOverlaySurface = GetNode<Control>("%DeckOverlaySurface");
 		_deckOverlayTitle = GetNode<Label>("%DeckOverlayTitle");
 		_deckOverlaySubtitle = GetNode<Label>("%DeckOverlaySubtitle");
 		_deckOverlayCards = GetNode<HFlowContainer>("%DeckOverlayCards");
@@ -57,6 +66,19 @@ public partial class OverlaysPanel : Control, IUiPanel
 			_main.RefreshUi();
 		};
 		_deckCloseButton.Pressed += () => _main.CloseDeckOverlay();
+		_deckOverlayRoot.GuiInput += OnDeckOverlayRootGuiInput;
+		_deckOverlayShade.GuiInput += OnDeckOverlayShadeGuiInput;
+	}
+
+	public override void _UnhandledInput(InputEvent @event)
+	{
+		if (!_deckOverlay.Visible)
+			return;
+		if (!@event.IsActionPressed("ui_cancel"))
+			return;
+
+		_main.CloseDeckOverlay();
+		GetViewport().SetInputAsHandled();
 	}
 
 	public void Refresh(GameState state)
@@ -108,31 +130,129 @@ public partial class OverlaysPanel : Control, IUiPanel
 		var cards = CardsForOverlay(state).ToList();
 		_deckOverlayTitle.Text = DeckOverlayTitle();
 		_deckOverlaySubtitle.Text = $"共 {cards.Count} 张；仅用于查看，不会改变顺序。";
-		foreach (var card in cards)
-			_deckOverlayCards.AddChild(MakeReadonlyCardButton(card));
+		for (var i = 0; i < cards.Count; i++)
+			AddReadonlyCard(cards[i], i);
 	}
 
-	private IEnumerable<CardDefinition> CardsForOverlay(GameState state)
+	public void OpenDeckOverlay(GameState state)
+	{
+		_deckOverlay.Visible = true;
+		RefreshDeckOverlay(state);
+		CallDeferred(nameof(PlayDeckOpenAnimation));
+	}
+
+	public void CloseDeckOverlay()
+	{
+		_deckOpenTween?.Kill();
+		_deckOpenTween = null;
+		_deckOverlay.Visible = false;
+		_main.HideKeywordTooltip();
+	}
+
+	private IEnumerable<CardInstance> CardsForOverlay(GameState state)
 	{
 		var engine = _main.Engine;
 		if (engine == null)
-			return [];
-		return _main.DeckOverlayMode switch
+			yield break;
+
+		switch (_main.DeckOverlayMode)
 		{
-			"draw" => state.DrawPile.Cards.Select(card => card.Definition),
-			"discard" => state.DiscardPile.Cards.Select(card => card.Definition),
-			"exhaust" => state.ExhaustPile.Cards.Select(card => card.Definition),
-			_ => state.RunDeckNames.Select(name => engine.Content.TryCard(name)).Where(card => card != null).Cast<CardDefinition>()
-		};
+			case "draw":
+				foreach (var card in state.DrawPile.Cards)
+					yield return card;
+				yield break;
+			case "discard":
+				foreach (var card in state.DiscardPile.Cards)
+					yield return card;
+				yield break;
+			case "exhaust":
+				foreach (var card in state.ExhaustPile.Cards)
+					yield return card;
+				yield break;
+		}
+
+		for (var i = 0; i < state.RunDeckNames.Count; i++)
+		{
+			var definition = engine.Content.TryCard(state.RunDeckNames[i]);
+			if (definition != null)
+				yield return new CardInstance(-100_000 - i, definition);
+		}
 	}
 
-	private Button MakeReadonlyCardButton(CardDefinition card)
+	private void AddReadonlyCard(CardInstance card, int index)
 	{
-		var button = DeckCardButtonScene.Instantiate<Button>();
-		button.Text = $"{card.Name}\n{Main.CardTargetLabel(card.TargetMode)}\n{card.Description}";
-		button.TooltipText = KeywordGlossary.AppendCardTooltip($"{card.Name}\n{card.Description}\ntag：{Main.TagsText(card)}", card);
-		button.Disabled = true;
-		return button;
+		var slot = new Control
+		{
+			CustomMinimumSize = OverlayCardSlotSize,
+			MouseFilter = MouseFilterEnum.Pass
+		};
+		_deckOverlayCards.AddChild(slot);
+
+		var cardNode = CardScene.Instantiate<CardUI>();
+		cardNode.CustomMinimumSize = OverlayCardSize;
+		cardNode.Size = OverlayCardSize;
+		cardNode.HandIndex = index;
+		slot.AddChild(cardNode);
+
+		var cardPosition = (OverlayCardSlotSize - OverlayCardSize) * 0.5f;
+		cardNode.SetLayoutTarget(cardPosition, 0.0f, Vector2.One);
+		cardNode.Setup(card, false, false, KeywordGlossary.AppendCardTooltip(ReadonlyCardTooltip(card), card.Definition), true);
+	}
+
+	private void OnDeckOverlayShadeGuiInput(InputEvent @event)
+	{
+		if (@event is not InputEventMouseButton mouse)
+			return;
+		if (!mouse.Pressed || (mouse.ButtonIndex != MouseButton.Left && mouse.ButtonIndex != MouseButton.Right))
+			return;
+
+		_main.CloseDeckOverlay();
+		_deckOverlayShade.AcceptEvent();
+	}
+
+	private void OnDeckOverlayRootGuiInput(InputEvent @event)
+	{
+		if (@event is not InputEventMouseButton mouse)
+			return;
+		if (!mouse.Pressed || (mouse.ButtonIndex != MouseButton.Left && mouse.ButtonIndex != MouseButton.Right))
+			return;
+
+		_main.CloseDeckOverlay();
+		_deckOverlayRoot.AcceptEvent();
+	}
+
+	private void PlayDeckOpenAnimation()
+	{
+		if (!_deckOverlay.Visible)
+			return;
+
+		_deckOpenTween?.Kill();
+		_deckOverlayRoot.Modulate = new Color(1.0f, 1.0f, 1.0f, 0.0f);
+		_deckOverlaySurface.PivotOffset = _deckOverlaySurface.Size * 0.5f;
+		_deckOverlaySurface.Scale = new Vector2(0.97f, 0.97f);
+
+		_deckOpenTween = CreateTween();
+		_deckOpenTween.SetParallel();
+		_deckOpenTween.TweenProperty(_deckOverlayRoot, "modulate", Colors.White, 0.12)
+			.SetTrans(Tween.TransitionType.Sine)
+			.SetEase(Tween.EaseType.Out);
+		_deckOpenTween.TweenProperty(_deckOverlaySurface, "scale", Vector2.One, 0.16)
+			.SetTrans(Tween.TransitionType.Cubic)
+			.SetEase(Tween.EaseType.Out);
+	}
+
+	private static string ReadonlyCardTooltip(CardInstance card)
+	{
+		var pieces = new List<string>
+		{
+			card.Name,
+			card.Definition.Description,
+			$"目标：{Main.CardTargetLabel(card.Definition.TargetMode)}"
+		};
+		var tags = Main.TagsText(card.Definition);
+		if (!string.IsNullOrWhiteSpace(tags))
+			pieces.Add($"tag：{tags}");
+		return string.Join("\n", pieces);
 	}
 
 	private static string RewardTitle(GameState state)

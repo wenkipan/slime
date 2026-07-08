@@ -37,7 +37,7 @@ public partial class Main : Control
 	private Control _handContainer = null!;
 	private BaseButton _deckButton = null!;
 	private BaseButton _endRoundButton = null!;
-	private Control _deckOverlay = null!;
+	private CanvasLayer _deckOverlay = null!;
 	private Button _deckCloseButton = null!;
 	private string _deckOverlayMode = "run";
 	private int _pendingCardInstanceId = -1;
@@ -427,6 +427,7 @@ public partial class Main : Control
 
 			_deckButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(_deckOverlay.Visible, "卡组按钮没有打开牌组弹窗。");
+			RequireDeckOverlayUsesCardUi();
 			_deckCloseButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(!_deckOverlay.Visible, "牌组弹窗关闭按钮没有关闭弹窗。");
 
@@ -445,6 +446,15 @@ public partial class Main : Control
 	{
 		if (!condition)
 			throw new InvalidOperationException(message);
+	}
+
+	private void RequireDeckOverlayUsesCardUi()
+	{
+		var overlayCards = _overlaysPanel.GetNode<HFlowContainer>("%DeckOverlayCards");
+		var hasCardUi = overlayCards.GetChildren()
+			.OfType<Control>()
+			.Any(slot => slot.GetChildren().OfType<CardUI>().Any());
+		Require(hasCardUi, "牌堆弹层没有使用 CardUI 卡牌场景。");
 	}
 
 	public CardInstance? PendingCard()
@@ -475,16 +485,15 @@ public partial class Main : Control
 	public void OpenDeckOverlay(string mode)
 	{
 		_deckOverlayMode = mode;
-		_overlaysPanel.DeckOverlay.Visible = true;
 		if (_overlaysPanel.RewardOverlay.Visible)
 			_overlaysPanel.RewardOverlay.Visible = false;
 		if (_engine != null)
-			RefreshDeckOverlay(_engine.State);
+			_overlaysPanel.OpenDeckOverlay(_engine.State);
 	}
 
 	public void CloseDeckOverlay()
 	{
-		_overlaysPanel.DeckOverlay.Visible = false;
+		_overlaysPanel.CloseDeckOverlay();
 		if (_engine?.State.AwaitingReward == true)
 			_overlaysPanel.RewardOverlay.Visible = true;
 	}

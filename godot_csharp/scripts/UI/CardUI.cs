@@ -111,7 +111,7 @@ public partial class CardUI : Control
 		_clickShield.OffsetBottom = clampedHeight;
 	}
 
-	public void Setup(CardInstance card, bool isPending, bool disabled, string tooltipText)
+	public void Setup(CardInstance card, bool isPending, bool disabled, string tooltipText, bool readOnly = false)
 	{
 		CardInstanceId = card.InstanceId;
 		HoverTooltipText = tooltipText;
@@ -120,10 +120,10 @@ public partial class CardUI : Control
 		_nameLabel.Text = card.Name;
 		_descLabel.Text = card.Definition.Description;
 
-		_isDisabled = disabled;
+		_isDisabled = disabled || readOnly;
 		_clickShield.Disabled = false;
-		_clickShield.TooltipText = "";
-		_clickShield.MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
+		_clickShield.TooltipText = readOnly ? tooltipText : "";
+		_clickShield.MouseDefaultCursorShape = disabled || readOnly ? CursorShape.Arrow : CursorShape.PointingHand;
 		_borderFlow.SetCardSeed(CardInstanceId, HandIndex);
 		ApplyVisualState(isPending, disabled);
 	}
