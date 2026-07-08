@@ -2,4 +2,4 @@
 .claude
 .cdoex
 *.import
-.agents
+.agents/
