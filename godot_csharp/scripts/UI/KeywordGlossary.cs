@@ -6,6 +6,8 @@ using SlimeBottle.Runtime;
 
 public static class KeywordGlossary
 {
+	public const string TooltipGlossaryHeader = "词条说明";
+
 	private readonly record struct Entry(string Term, string Definition, string[] Aliases);
 
 	private static readonly Entry[] Entries =
@@ -101,7 +103,7 @@ public static class KeywordGlossary
 	{
 		if (lines.Count == 0)
 			return baseText;
-		return $"{baseText}\n\n词条说明\n{string.Join("\n", lines)}";
+		return $"{baseText}\n\n{TooltipGlossaryHeader}\n{string.Join("\n", lines)}";
 	}
 
 	private static IReadOnlyList<string> MatchingLines(string searchText, IEnumerable<string> explicitTerms, int maxEntries)

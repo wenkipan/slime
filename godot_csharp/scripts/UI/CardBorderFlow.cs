@@ -35,7 +35,7 @@ public partial class CardBorderFlow : TextureRect
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		0.62f,
-		0.82f,
+		0.0f,
 		0.68f,
 		0.22f,
 		0.42f,
@@ -53,7 +53,7 @@ public partial class CardBorderFlow : TextureRect
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		0.72f,
-		0.94f,
+		0.0f,
 		0.78f,
 		0.24f,
 		0.48f,
@@ -71,7 +71,7 @@ public partial class CardBorderFlow : TextureRect
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		new Color(0.13f, 1.0f, 0.38f, 1.0f),
 		0.86f,
-		1.05f,
+		0.0f,
 		0.86f,
 		0.28f,
 		0.54f,
@@ -168,8 +168,8 @@ public partial class CardBorderFlow : TextureRect
 		return mode switch
 		{
 			CardBorderFlowMode.Usable => UsablePreset,
-			CardBorderFlowMode.Selected => UsablePreset,
-			CardBorderFlowMode.Pending => UsablePreset,
+			CardBorderFlowMode.Selected => SelectedPreset,
+			CardBorderFlowMode.Pending => PendingPreset,
 			_ => HiddenPreset
 		};
 	}

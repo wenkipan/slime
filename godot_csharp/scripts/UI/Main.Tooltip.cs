@@ -3,17 +3,18 @@ using System;
 
 public partial class Main
 {
-	private const float KeywordTooltipPadding = 12.0f;
-	private const float KeywordTooltipScreenMargin = 10.0f;
+	private const float KeywordTooltipPadding = UiTokens.Space.Sm;
+	private const float KeywordTooltipScreenMargin = UiTokens.Space.Sm;
+	private const string KeywordTooltipScenePath = "res://scenes/ui/keyword_tooltip.tscn";
 
-	private PanelContainer _keywordTooltipPanel = null!;
-	private Label _keywordTooltipLabel = null!;
+	private KeywordTooltipPanel _keywordTooltipPanel = null!;
 	private Control? _keywordTooltipAnchor;
 	private bool _keywordTooltipPreferRight = true;
 
 	public override void _Process(double delta)
 	{
 		UpdateKeywordTooltipPosition();
+		UpdateUiSnapshotCapture();
 	}
 
 	public void ShowKeywordTooltip(Control anchor, string text, bool preferRight = true)
@@ -23,7 +24,7 @@ public partial class Main
 
 		_keywordTooltipAnchor = anchor;
 		_keywordTooltipPreferRight = preferRight;
-		_keywordTooltipLabel.Text = text;
+		_keywordTooltipPanel.SetContent(text);
 		_keywordTooltipPanel.Visible = true;
 		_keywordTooltipPanel.Size = _keywordTooltipPanel.GetCombinedMinimumSize();
 		UpdateKeywordTooltipPosition();
@@ -42,44 +43,19 @@ public partial class Main
 
 	private void InitializeKeywordTooltipLayer()
 	{
-		_keywordTooltipLabel = new Label
-		{
-			AutowrapMode = TextServer.AutowrapMode.WordSmart,
-			CustomMinimumSize = new Vector2(360.0f, 0.0f),
-			MouseFilter = MouseFilterEnum.Ignore,
-			Text = ""
-		};
-		_keywordTooltipLabel.AddThemeColorOverride("font_color", new Color(0.88f, 0.94f, 0.88f, 1.0f));
-		_keywordTooltipLabel.AddThemeFontSizeOverride("font_size", 16);
-		_keywordTooltipLabel.AddThemeConstantOverride("line_spacing", 3);
+		var tooltipScene = GD.Load<PackedScene>(KeywordTooltipScenePath);
+		if (tooltipScene == null)
+			throw new InvalidOperationException($"无法加载悬停提示场景：{KeywordTooltipScenePath}");
 
-		var panelStyle = new StyleBoxFlat
-		{
-			BgColor = new Color(0.035f, 0.055f, 0.050f, 0.96f),
-			BorderColor = new Color(0.49f, 0.78f, 0.58f, 0.84f),
-			ShadowColor = new Color(0.0f, 0.0f, 0.0f, 0.42f),
-			ShadowSize = 18,
-			ContentMarginLeft = 14.0f,
-			ContentMarginTop = 12.0f,
-			ContentMarginRight = 14.0f,
-			ContentMarginBottom = 12.0f
-		};
-		panelStyle.SetBorderWidthAll(2);
-		panelStyle.SetCornerRadiusAll(8);
-
-		_keywordTooltipPanel = new PanelContainer
-		{
-			Name = "KeywordTooltip",
-			AnchorLeft = 0.0f,
-			AnchorTop = 0.0f,
-			AnchorRight = 0.0f,
-			AnchorBottom = 0.0f,
-			MouseFilter = MouseFilterEnum.Ignore,
-			Visible = false,
-			ZIndex = (int)RenderingServer.CanvasItemZMax
-		};
-		_keywordTooltipPanel.AddThemeStyleboxOverride("panel", panelStyle);
-		_keywordTooltipPanel.AddChild(_keywordTooltipLabel);
+		_keywordTooltipPanel = tooltipScene.Instantiate<KeywordTooltipPanel>();
+		_keywordTooltipPanel.Name = "KeywordTooltip";
+		_keywordTooltipPanel.AnchorLeft = 0.0f;
+		_keywordTooltipPanel.AnchorTop = 0.0f;
+		_keywordTooltipPanel.AnchorRight = 0.0f;
+		_keywordTooltipPanel.AnchorBottom = 0.0f;
+		_keywordTooltipPanel.MouseFilter = MouseFilterEnum.Ignore;
+		_keywordTooltipPanel.Visible = false;
+		_keywordTooltipPanel.ZIndex = (int)RenderingServer.CanvasItemZMax;
 		AddChild(_keywordTooltipPanel);
 	}
 
@@ -108,7 +84,7 @@ public partial class Main
 		if (x + tooltipSize.X > viewportSize.X - KeywordTooltipScreenMargin)
 			x = Mathf.Clamp(anchorRect.Position.X + (anchorRect.Size.X - tooltipSize.X) * 0.5f, KeywordTooltipScreenMargin, Math.Max(KeywordTooltipScreenMargin, viewportSize.X - tooltipSize.X - KeywordTooltipScreenMargin));
 
-		var y = anchorRect.Position.Y + 8.0f;
+		var y = anchorRect.Position.Y + UiTokens.Space.Xs;
 		y = Mathf.Clamp(y, KeywordTooltipScreenMargin, Math.Max(KeywordTooltipScreenMargin, viewportSize.Y - tooltipSize.Y - KeywordTooltipScreenMargin));
 		_keywordTooltipPanel.GlobalPosition = new Vector2(Mathf.Round(x), Mathf.Round(y));
 	}

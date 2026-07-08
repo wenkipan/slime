@@ -4,14 +4,19 @@ using System.Collections.Generic;
 public static class UiHoverAnimator
 {
 	private const float StandardHoverTiltDegrees = 15.0f;
-	private const double HoverDuration = 0.11;
-	private const double ReturnDuration = 0.10;
+	private const double HoverDuration = UiTokens.Motion.Normal;
+	private const double ReturnDuration = UiTokens.Motion.Fast;
 	private static readonly Dictionary<Control, Tween> ActiveTweens = [];
 
 	public static void BindRightTilt(Control control, float degrees = StandardHoverTiltDegrees)
 	{
-		control.MouseEntered += () => AnimateRotation(control, degrees, HoverDuration, Tween.TransitionType.Cubic);
-		control.MouseExited += () => AnimateRotation(control, 0.0f, ReturnDuration, Tween.TransitionType.Cubic);
+		BindRightTilt(control, control, degrees);
+	}
+
+	public static void BindRightTilt(Control hoverSource, Control target, float degrees = StandardHoverTiltDegrees)
+	{
+		hoverSource.MouseEntered += () => AnimateRotation(target, degrees, HoverDuration, Tween.TransitionType.Cubic);
+		hoverSource.MouseExited += () => AnimateRotation(target, 0.0f, ReturnDuration, Tween.TransitionType.Cubic);
 	}
 
 	public static void BindTextScale(Control hoverSource, Control textTarget, float hoverScale = 1.08f)

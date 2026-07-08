@@ -31,7 +31,7 @@ shader_parameter/outer_edge_noise_detail_mix = 0.28
 shader_parameter/time_offset = 0.0
 shader_parameter/glow_color = Color(0.13, 1, 0.38, 1)
 shader_parameter/hot_color = Color(0.13, 1, 0.38, 1)
-shader_parameter/glow_opacity = 0.82
+shader_parameter/glow_opacity = 0.0
 shader_parameter/outline_opacity = 0.68
 shader_parameter/outline_flow_strength = 0.22
 shader_parameter/outline_breath_strength = 0.28
@@ -110,7 +110,7 @@ script = ExtResource("1_card_ui_script")
 unique_name_in_owner = true
 transparent_bg = true
 handle_input_locally = false
-size = Vector2i(944, 1216)
+size = Vector2i(936, 1208)
 msaa_2d = 2
 render_target_update_mode = 4
 
@@ -118,10 +118,10 @@ render_target_update_mode = 4
 unique_name_in_owner = true
 custom_minimum_size = Vector2(356, 492)
 layout_mode = 0
-offset_left = 116.0
-offset_top = 116.0
-offset_right = 472.0
-offset_bottom = 608.0
+offset_left = 112.0
+offset_top = 112.0
+offset_right = 468.0
+offset_bottom = 604.0
 scale = Vector2(2, 2)
 
 [node name="CardBorderFlow" type="TextureRect" parent="CardRenderViewport/CardRenderRoot" unique_id=1031029942]
@@ -147,10 +147,10 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 
 [node name="OuterPaperMargin" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground" unique_id=1362374431]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
 
 [node name="BlackFrame" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin"]
 layout_mode = 2
@@ -172,18 +172,18 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="TitleBand" type="MarginContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox"]
-custom_minimum_size = Vector2(0, 50)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_constants/margin_left = 20
+theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 20
+theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 0
 
 [node name="NameLabel" type="Label" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox/TitleBand" unique_id=2136786109]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.045, 0.038, 0.032, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 32
 text = "分裂"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -195,7 +195,7 @@ mouse_filter = 2
 color = Color(0.045, 0.038, 0.032, 1)
 
 [node name="IllustrationSlot" type="PanelContainer" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox" unique_id=745746851]
-custom_minimum_size = Vector2(0, 212)
+custom_minimum_size = Vector2(0, 208)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_illustration_slot")
 
@@ -209,9 +209,9 @@ color = Color(0.045, 0.038, 0.032, 1)
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 18
+theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_bottom = 16
 
 [node name="DescLabel" type="RichTextLabel" parent="CardRenderViewport/CardRenderRoot/CardBackground/OuterPaperMargin/BlackFrame/FrameInset/ContentSurface/ContentBox/DescriptionBand" unique_id=380412363]
 unique_name_in_owner = true
@@ -268,10 +268,10 @@ expand_mode = 1
 unique_name_in_owner = true
 texture = SubResource("ViewportTexture_card")
 layout_mode = 0
-offset_left = -58.0
-offset_top = -58.0
-offset_right = 414.0
-offset_bottom = 550.0
+offset_left = -56.0
+offset_top = -56.0
+offset_right = 412.0
+offset_bottom = 548.0
 mouse_filter = 2
 texture_filter = 4
 expand_mode = 1

@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/UI/AimProgressPanel.cs" id="1_aim_script"]
 [ext_resource type="Texture2D" path="res://assets/UIs/aim.png" id="2_aim_texture"]
+[ext_resource type="Shader" path="res://shaders/texture_shadow_only.gdshader" id="3_texture_shadow_shader"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progress_bg"]
 bg_color = Color(0.0235294, 0.0196078, 0.0196078, 0.94)
@@ -22,10 +23,29 @@ corner_radius_top_right = 999
 corner_radius_bottom_right = 999
 corner_radius_bottom_left = 999
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_texture_shadow"]
+shader = ExtResource("3_texture_shadow_shader")
+
 [node name="AimProgressPanel" type="Control"]
 custom_minimum_size = Vector2(510, 348)
 mouse_filter = 2
 script = ExtResource("1_aim_script")
+
+[node name="TextureShadow" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 8.0
+offset_bottom = 8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_texture_shadow")
+texture = ExtResource("2_aim_texture")
+expand_mode = 1
 
 [node name="Texture" type="TextureRect" parent="."]
 layout_mode = 1

@@ -1,10 +1,10 @@
 using Godot;
 using SlimeBottle.Runtime;
 
-public partial class CardUI : Control
-{
-	private const float RenderScale = 2.0f;
-	private const float RenderPadding = 58.0f;
+	public partial class CardUI : Control
+	{
+		private const float RenderScale = 2.0f;
+		private const float RenderPadding = UiTokens.Size.CardRenderPadding;
 
 	[Signal] public delegate void CardHoveredEventHandler(CardUI card, bool isHovered);
 	[Signal] public delegate void CardButtonDownEventHandler(CardUI card);
@@ -21,6 +21,7 @@ public partial class CardUI : Control
 	private RichTextLabel _descLabel = null!;
 	private Button _clickShield = null!;
 	private StyleBox? _normalPanelStyle;
+	private StyleBox? _handPanelStyle;
 	private Color _targetModulate = Colors.White;
 
 	public Vector2 TargetPosition { get; set; }
@@ -31,6 +32,7 @@ public partial class CardUI : Control
 
 	public int CardInstanceId { get; private set; } = -1;
 	private bool _isDisabled;
+	private bool _isReadOnly;
 	private bool _hasLayoutTarget;
 
 	public override void _Ready()
@@ -44,6 +46,7 @@ public partial class CardUI : Control
 		_descLabel = GetNode<RichTextLabel>("%DescLabel");
 		_clickShield = GetNode<Button>("%ClickShield");
 		_normalPanelStyle = _cardBackground.GetThemeStylebox("panel");
+		_handPanelStyle = BuildHandCardStyle(_normalPanelStyle);
 		_borderFlow = GetNode<CardBorderFlow>("%CardBorderFlow");
 		_cardTexture.Texture = _cardRenderViewport.GetTexture();
 		_cardTexture.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
@@ -121,8 +124,9 @@ public partial class CardUI : Control
 		_descLabel.Text = card.Definition.Description;
 
 		_isDisabled = disabled || readOnly;
+		_isReadOnly = readOnly;
 		_clickShield.Disabled = false;
-		_clickShield.TooltipText = readOnly ? tooltipText : "";
+		_clickShield.TooltipText = "";
 		_clickShield.MouseDefaultCursorShape = disabled || readOnly ? CursorShape.Arrow : CursorShape.PointingHand;
 		_borderFlow.SetCardSeed(CardInstanceId, HandIndex);
 		ApplyVisualState(isPending, disabled);
@@ -142,10 +146,19 @@ public partial class CardUI : Control
 		if (_cardBackground == null)
 			return;
 
-		_cardBackground.AddThemeStyleboxOverride("panel", _normalPanelStyle);
-		_borderFlow.SetMode(isPending
-			? CardBorderFlowMode.Pending
-			: disabled ? CardBorderFlowMode.Off : CardBorderFlowMode.Usable);
+		_cardBackground.AddThemeStyleboxOverride("panel", _isReadOnly ? _normalPanelStyle : _handPanelStyle);
+		_borderFlow.SetMode(CardBorderFlowMode.Off);
+	}
+
+	private static StyleBox? BuildHandCardStyle(StyleBox? source)
+	{
+		if (source?.Duplicate() is not StyleBoxFlat style)
+			return source;
+
+		style.ShadowColor = UiTokens.Shadow.KeywordTooltipColor;
+		style.ShadowSize = UiTokens.Shadow.KeywordTooltipSize;
+		style.ShadowOffset = UiTokens.Shadow.KeywordTooltipOffset;
+		return style;
 	}
 
 	private void RefreshRenderLayout()

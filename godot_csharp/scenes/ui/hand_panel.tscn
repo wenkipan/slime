@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://j0tntfwdh0lb"]
+[gd_scene load_steps=9 format=3 uid="uid://j0tntfwdh0lb"]
 
 [ext_resource type="Script" uid="uid://dfmaej6ke31iv" path="res://scripts/UI/HandPanel.cs" id="1_hand_script"]
 [ext_resource type="Script" uid="uid://0qjs57xtpxpq" path="res://scripts/UI/HandLayoutManager.cs" id="2_layout_manager_script"]
@@ -6,6 +6,10 @@
 [ext_resource type="Texture2D" uid="uid://bqp7ixaig4qi7" path="res://assets/UIs/DrawPile.png" id="4_draw_pile"]
 [ext_resource type="Texture2D" uid="uid://bgteh8aqf26fl" path="res://assets/UIs/endturn.png" id="5_endturn"]
 [ext_resource type="Texture2D" uid="uid://6u8pomuref4q" path="res://assets/UIs/DiscardPile.png" id="6_discard_pile"]
+[ext_resource type="Shader" path="res://shaders/texture_shadow_only.gdshader" id="7_texture_shadow_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_texture_shadow"]
+shader = ExtResource("7_texture_shadow_shader")
 
 [node name="HandPanel" type="Control" unique_id=1970127046]
 layout_mode = 3
@@ -19,15 +23,42 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 12
+	grow_horizontal = 2
+	grow_vertical = 2
+	theme_override_constants/separation = 16
 
-[node name="DrawPileButton" type="TextureButton" parent="Row" unique_id=341306948]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(132, 132)
+[node name="DrawPileSlot" type="Control" parent="Row"]
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 8
+mouse_filter = 2
+
+[node name="DrawPileShadow" type="TextureRect" parent="Row/DrawPileSlot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 8.0
+offset_bottom = 8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_texture_shadow")
+texture = ExtResource("4_draw_pile")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DrawPileButton" type="TextureButton" parent="Row/DrawPileSlot" unique_id=341306948]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 128)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 tooltip_text = "查看抽牌堆"
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("4_draw_pile")
@@ -36,7 +67,7 @@ texture_hover = ExtResource("4_draw_pile")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="DrawPileCountLabel" type="Label" parent="Row/DrawPileButton" unique_id=131040394]
+[node name="DrawPileCountLabel" type="Label" parent="Row/DrawPileSlot/DrawPileButton" unique_id=131040394]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 3
@@ -44,17 +75,14 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -74.0
-offset_top = -60.0
+offset_left = -72.0
+offset_top = -64.0
 offset_right = -8.0
 offset_bottom = -8.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.0156863, 0.012, 0.01, 0.92)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 36
+theme_type_variation = &"PileCountLabel"
 text = "0"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -63,7 +91,7 @@ vertical_alignment = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="HandContainer" type="Control" parent="Row/CardsArea" unique_id=852241554]
 unique_name_in_owner = true
@@ -74,11 +102,39 @@ script = ExtResource("2_layout_manager_script")
 StackVisibleWidthRatio = 0.75
 RestViewportHeightRatio = 0.2
 
-[node name="EndRoundButton" type="TextureButton" parent="Row" unique_id=1145279482]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 118)
+[node name="EndRoundSlot" type="Control" parent="Row"]
+custom_minimum_size = Vector2(240, 120)
 layout_mode = 2
 size_flags_vertical = 8
+mouse_filter = 2
+
+[node name="EndRoundShadow" type="TextureRect" parent="Row/EndRoundSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 8.0
+offset_bottom = 8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_texture_shadow")
+texture = ExtResource("5_endturn")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EndRoundButton" type="TextureButton" parent="Row/EndRoundSlot" unique_id=1145279482]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 120)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 tooltip_text = "弃掉剩余手牌，进入负面卡阶段"
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("5_endturn")
@@ -88,7 +144,7 @@ texture_disabled = ExtResource("5_endturn")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="EndRoundLabel" type="Label" parent="Row/EndRoundButton" unique_id=1054082665]
+[node name="EndRoundLabel" type="Label" parent="Row/EndRoundSlot/EndRoundButton" unique_id=1054082665]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -100,19 +156,43 @@ offset_right = -16.0
 offset_bottom = -1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.960784, 0.85098, 1)
-theme_override_colors/font_outline_color = Color(0.0784314, 0.0196078, 0.0431373, 0.95)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 30
+theme_type_variation = &"EndRoundLabel"
 text = "结束回合"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="DiscardPileButton" type="TextureButton" parent="Row" unique_id=491540136]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(132, 132)
+[node name="DiscardPileSlot" type="Control" parent="Row"]
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 size_flags_vertical = 8
+mouse_filter = 2
+
+[node name="DiscardPileShadow" type="TextureRect" parent="Row/DiscardPileSlot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 8.0
+offset_bottom = 8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_texture_shadow")
+texture = ExtResource("6_discard_pile")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DiscardPileButton" type="TextureButton" parent="Row/DiscardPileSlot" unique_id=491540136]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 128)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 tooltip_text = "查看弃牌堆"
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("6_discard_pile")
@@ -121,7 +201,7 @@ texture_hover = ExtResource("6_discard_pile")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="DiscardPileCountLabel" type="Label" parent="Row/DiscardPileButton" unique_id=599499220]
+[node name="DiscardPileCountLabel" type="Label" parent="Row/DiscardPileSlot/DiscardPileButton" unique_id=599499220]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 3
@@ -129,17 +209,14 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -74.0
-offset_top = -60.0
+offset_left = -72.0
+offset_top = -64.0
 offset_right = -8.0
 offset_bottom = -8.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.0156863, 0.012, 0.01, 0.92)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 36
+theme_type_variation = &"PileCountLabel"
 text = "0"
 horizontal_alignment = 1
 vertical_alignment = 1

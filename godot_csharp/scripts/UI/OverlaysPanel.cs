@@ -6,8 +6,8 @@ using SlimeBottle.Runtime;
 
 public partial class OverlaysPanel : Control, IUiPanel
 {
-	private static readonly Vector2 OverlayCardSize = new(288.0f, 398.0f);
-	private static readonly Vector2 OverlayCardSlotSize = new(310.0f, 438.0f);
+	private static readonly Vector2 OverlayCardSize = UiTokens.Size.OverlayCard;
+	private static readonly Vector2 OverlayCardSlotSize = UiTokens.Size.OverlayCardSlot;
 
 	[Export] public PackedScene RewardChoiceButtonScene { get; set; } = null!;
 	[Export] public PackedScene CardScene { get; set; } = null!;
@@ -197,6 +197,15 @@ public partial class OverlaysPanel : Control, IUiPanel
 		var cardPosition = (OverlayCardSlotSize - OverlayCardSize) * 0.5f;
 		cardNode.SetLayoutTarget(cardPosition, 0.0f, Vector2.One);
 		cardNode.Setup(card, false, false, KeywordGlossary.AppendCardTooltip(ReadonlyCardTooltip(card), card.Definition), true);
+		cardNode.CardHovered += OnReadonlyCardTooltipHovered;
+	}
+
+	private void OnReadonlyCardTooltipHovered(CardUI card, bool isHovered)
+	{
+		if (isHovered)
+			_main.ShowKeywordTooltip(card, card.HoverTooltipText, true);
+		else
+			_main.HideKeywordTooltip(card);
 	}
 
 	private void OnDeckOverlayShadeGuiInput(InputEvent @event)
@@ -233,10 +242,10 @@ public partial class OverlaysPanel : Control, IUiPanel
 
 		_deckOpenTween = CreateTween();
 		_deckOpenTween.SetParallel();
-		_deckOpenTween.TweenProperty(_deckOverlayRoot, "modulate", Colors.White, 0.12)
+		_deckOpenTween.TweenProperty(_deckOverlayRoot, "modulate", Colors.White, UiTokens.Motion.Normal)
 			.SetTrans(Tween.TransitionType.Sine)
 			.SetEase(Tween.EaseType.Out);
-		_deckOpenTween.TweenProperty(_deckOverlaySurface, "scale", Vector2.One, 0.16)
+		_deckOpenTween.TweenProperty(_deckOverlaySurface, "scale", Vector2.One, UiTokens.Motion.Panel)
 			.SetTrans(Tween.TransitionType.Cubic)
 			.SetEase(Tween.EaseType.Out);
 	}

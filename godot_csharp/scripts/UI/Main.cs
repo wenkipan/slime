@@ -1,4 +1,5 @@
 using Godot;
+using System.IO;
 using SlimeBottle.Api;
 using SlimeBottle.Content;
 using SlimeBottle.Data;
@@ -56,10 +57,14 @@ public partial class Main : Control
 	private VBoxContainer _leftHudColumn = null!;
 	private VBoxContainer _centerPanel = null!;
 	private VBoxContainer _rightHudColumn = null!;
+	private GridOverlay? _gridOverlay;
 
 	private readonly List<IUiPanel> _panels = [];
 
-	private static readonly Vector2 ResponsiveBaseSize = new(1920.0f, 1080.0f);
+	private string[] _startupArgs = [];
+	private Vector2? _snapshotViewportSize;
+	private bool _snapshotPending;
+	private int _snapshotFramesRemaining;
 
 	public GameEngine? Engine => _engine;
 	public List<int> PendingTargets => _pendingTargets;
@@ -68,6 +73,7 @@ public partial class Main : Control
 	public override void _Ready()
 	{
 		var args = OS.GetCmdlineUserArgs();
+		_startupArgs = args;
 		if (args.Contains("--self-test"))
 		{
 			var ok = SelfTest.Run(this);
@@ -83,7 +89,12 @@ public partial class Main : Control
 			return;
 		}
 
+		_snapshotViewportSize = SnapshotSizeFromArgs(args);
+		if (_snapshotViewportSize.HasValue)
+			ApplySnapshotWindowSize(_snapshotViewportSize.Value);
+
 		BindView();
+		InitializeGridOverlay();
 		InitializeKeywordTooltipLayer();
 		Resized += ApplyResponsiveLayout;
 		ApplyResponsiveLayout();
@@ -109,12 +120,20 @@ public partial class Main : Control
 		_engine.StartNewRun(42);
 
 		RefreshUi();
+		ApplyDebugUiArgs(args);
 
 		if (args.Contains("--ui-smoke-test"))
 		{
 			var ok = RunUiSmokeTest();
 			GD.Print(ok ? "SLIME_CSHARP_UI_SMOKE_OK" : "SLIME_CSHARP_UI_SMOKE_FAIL");
 			GetTree().Quit(ok ? 0 : 1);
+			return;
+		}
+
+		if (args.Contains("--ui-snapshot"))
+		{
+			ApplySnapshotScenario(args);
+			ScheduleUiSnapshotCapture();
 		}
 	}
 
@@ -181,49 +200,203 @@ public partial class Main : Control
 		_panels.Add(_overlaysPanel);
 	}
 
+	private void InitializeGridOverlay()
+	{
+		_gridOverlay = new GridOverlay
+		{
+			Name = "GridOverlay",
+			AnchorLeft = 0.0f,
+			AnchorTop = 0.0f,
+			AnchorRight = 1.0f,
+			AnchorBottom = 1.0f,
+			GrowHorizontal = GrowDirection.Both,
+			GrowVertical = GrowDirection.Both,
+			MouseFilter = MouseFilterEnum.Ignore,
+			Visible = false,
+			ZIndex = (int)RenderingServer.CanvasItemZMax - 1
+		};
+		AddChild(_gridOverlay);
+	}
+
 	private void ApplyResponsiveLayout()
 	{
 		if (_stage == null)
 			return;
 
-		var viewportSize = Size;
+		var viewportSize = _snapshotViewportSize ?? Size;
 		if (viewportSize.X <= 0.0f || viewportSize.Y <= 0.0f)
 			viewportSize = GetViewportRect().Size;
 
-		var horizontalScale = Mathf.Clamp(viewportSize.X / ResponsiveBaseSize.X, 0.62f, 1.15f);
-		var verticalScale = Mathf.Clamp(viewportSize.Y / ResponsiveBaseSize.Y, 0.70f, 1.12f);
-		var uiScale = Mathf.Clamp(Mathf.Min(horizontalScale, verticalScale), 0.72f, 1.08f);
+		var metrics = UiLayoutMetrics.ForViewport(viewportSize);
 
-		_stage.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
-		_mainPlayArea.AddThemeConstantOverride("separation", ScaledInt(16, uiScale));
-		_leftHudColumn.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
-		_centerPanel.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
-		_rightHudColumn.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
-		_topActions.AddThemeConstantOverride("separation", ScaledInt(14, uiScale));
+		_stage.AddThemeConstantOverride("separation", metrics.StageGap);
+		_mainPlayArea.AddThemeConstantOverride("separation", metrics.MainGap);
+		_leftHudColumn.AddThemeConstantOverride("separation", metrics.ColumnGap);
+		_centerPanel.AddThemeConstantOverride("separation", metrics.ColumnGap);
+		_rightHudColumn.AddThemeConstantOverride("separation", metrics.ColumnGap);
+		_topActions.AddThemeConstantOverride("separation", metrics.TopActionGap);
 
-		var leftWidth = Mathf.Clamp(510.0f * horizontalScale, 330.0f, 540.0f);
-		var aimHeight = leftWidth * 635.0f / 931.0f;
-		var rightWidth = Mathf.Clamp(270.0f * horizontalScale, 206.0f, 292.0f);
-		var roundWidth = Mathf.Clamp(260.0f * horizontalScale, 206.0f, rightWidth);
-		var roundHeight = roundWidth * 652.0f / 485.0f;
-		var handHeight = Mathf.Clamp(260.0f * verticalScale, 188.0f, 300.0f);
-		var actionSize = Mathf.Clamp(66.0f * uiScale, 52.0f, 76.0f);
-
-		_leftHudColumn.CustomMinimumSize = new Vector2(Mathf.Round(leftWidth), 0.0f);
-		_aimPanel.CustomMinimumSize = new Vector2(Mathf.Round(leftWidth), Mathf.Round(aimHeight));
-		_rightHudColumn.CustomMinimumSize = new Vector2(Mathf.Round(rightWidth), 0.0f);
-		_roundPanel.CustomMinimumSize = new Vector2(Mathf.Round(roundWidth), Mathf.Round(roundHeight));
-		_handPanel.CustomMinimumSize = new Vector2(0.0f, Mathf.Round(handHeight));
+		_leftHudColumn.CustomMinimumSize = new Vector2(metrics.LeftWidth, 0.0f);
+		_aimPanel.CustomMinimumSize = new Vector2(metrics.LeftWidth, metrics.AimHeight);
+		_rightHudColumn.CustomMinimumSize = new Vector2(metrics.RightWidth, 0.0f);
+		_roundPanel.CustomMinimumSize = new Vector2(metrics.RoundWidth, metrics.RoundHeight);
+		_handPanel.CustomMinimumSize = new Vector2(0.0f, metrics.HandHeight);
 		foreach (var child in _topActions.GetChildren().OfType<Control>())
 		{
-			child.CustomMinimumSize = new Vector2(Mathf.Round(actionSize), Mathf.Round(actionSize));
+			child.CustomMinimumSize = new Vector2(metrics.ActionSize, metrics.ActionSize);
 		}
-		_workbenchShade.OffsetTop = -Mathf.Round(handHeight + 20.0f * uiScale);
+		_workbenchShade.OffsetTop = -metrics.WorkbenchShadeInset;
 	}
 
-	private static int ScaledInt(int value, float scale)
+	private void ApplyDebugUiArgs(string[] args)
 	{
-		return Math.Max(1, Mathf.RoundToInt(value * scale));
+		if (_gridOverlay == null)
+			return;
+
+		_gridOverlay.Visible = args.Contains("--show-ui-grid");
+		_gridOverlay.QueueRedraw();
+	}
+
+	private static Vector2? SnapshotSizeFromArgs(IEnumerable<string> args)
+	{
+		var value = ArgValue(args, "--snapshot-size=");
+		if (string.IsNullOrWhiteSpace(value))
+			return null;
+
+		var parts = value.Split('x', 'X');
+		if (parts.Length != 2)
+			return null;
+		return int.TryParse(parts[0], out var width) && int.TryParse(parts[1], out var height) && width > 0 && height > 0
+			? new Vector2(width, height)
+			: null;
+	}
+
+	private void ApplySnapshotWindowSize(Vector2 size)
+	{
+		var window = GetWindow();
+		if (window == null)
+			return;
+
+		var windowSize = new Vector2I(Mathf.RoundToInt(size.X), Mathf.RoundToInt(size.Y));
+		window.Size = windowSize;
+		window.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
+		window.ContentScaleSize = windowSize;
+	}
+
+	private void ApplySnapshotScenario(IEnumerable<string> args)
+	{
+		var mode = ArgValue(args, "--snapshot-mode=") ?? "battle";
+		if (mode == "deck")
+			OpenDeckOverlay("run");
+	}
+
+	private void ScheduleUiSnapshotCapture()
+	{
+		_snapshotPending = true;
+		_snapshotFramesRemaining = 4;
+	}
+
+	private void UpdateUiSnapshotCapture()
+	{
+		if (!_snapshotPending)
+			return;
+		if (_snapshotFramesRemaining-- > 0)
+			return;
+
+		_snapshotPending = false;
+		CaptureUiSnapshotFromArgs();
+	}
+
+	private void CaptureUiSnapshotFromArgs()
+	{
+		var path = ArgValue(_startupArgs, "--snapshot-path=") ?? "/tmp/slime-ui-snapshot.png";
+		var directory = Path.GetDirectoryName(path);
+		if (!string.IsNullOrWhiteSpace(directory))
+			Directory.CreateDirectory(directory);
+
+		if (DisplayServer.GetName().Contains("headless", StringComparison.OrdinalIgnoreCase))
+		{
+			WriteUiLayoutReport(path);
+			GetTree().Quit(0);
+			return;
+		}
+
+		var image = GetViewport().GetTexture()?.GetImage();
+		if (image == null || image.IsEmpty())
+		{
+			WriteUiLayoutReport(path);
+			GetTree().Quit(0);
+			return;
+		}
+
+		var error = image.SavePng(path);
+		if (error == Error.Ok)
+			GD.Print($"SLIME_CSHARP_UI_SNAPSHOT {path}");
+		else
+			GD.PushError($"UI snapshot failed: {error}");
+		GetTree().Quit(error == Error.Ok ? 0 : 1);
+	}
+
+	private void WriteUiLayoutReport(string requestedPath)
+	{
+		var reportPath = Path.ChangeExtension(requestedPath, ".layout.txt");
+			var viewportSize = _snapshotViewportSize ?? GetViewportRect().Size;
+			var metrics = UiLayoutMetrics.ForViewport(viewportSize);
+			var lines = new List<string>
+			{
+				$"viewport={viewportSize.X:0}x{viewportSize.Y:0}",
+				$"display_server={DisplayServer.GetName()}",
+				$"grid_margin={metrics.Grid.Margin:0}",
+				$"grid_gutter={metrics.Grid.Gutter:0}",
+				$"grid_column={metrics.Grid.ColumnWidth:0.##}",
+				$"stage_gap={metrics.StageGap}",
+				$"main_gap={metrics.MainGap}",
+				$"left_width={metrics.LeftWidth:0}",
+				$"right_width={metrics.RightWidth:0}",
+				$"hand_height={metrics.HandHeight:0}",
+				$"action_size={metrics.ActionSize:0}",
+				$"grid_overlay_visible={_gridOverlay?.Visible == true}",
+				$"deck_overlay_visible={_deckOverlay?.Visible == true}",
+				$"reward_overlay_visible={_overlaysPanel.RewardOverlay.Visible}"
+			};
+		var mainHeight = Math.Max(0.0f, viewportSize.Y - metrics.HandHeight - metrics.StageGap);
+		var centerX = metrics.LeftWidth + metrics.MainGap;
+		var centerWidth = Math.Max(0.0f, viewportSize.X - metrics.LeftWidth - metrics.RightWidth - metrics.MainGap * 2.0f);
+		var rightX = viewportSize.X - metrics.RightWidth;
+		lines.Add($"expected:Stage x=0 y=0 w={viewportSize.X:0} h={viewportSize.Y:0}");
+		lines.Add($"expected:MainPlayArea x=0 y=0 w={viewportSize.X:0} h={mainHeight:0}");
+		lines.Add($"expected:LeftHudColumn x=0 y=0 w={metrics.LeftWidth:0} h={mainHeight:0}");
+		lines.Add($"expected:CenterPanel x={centerX:0} y=0 w={centerWidth:0} h={mainHeight:0}");
+		lines.Add($"expected:RightHudColumn x={rightX:0} y=0 w={metrics.RightWidth:0} h={mainHeight:0}");
+		lines.Add($"expected:HandPanel x=0 y={mainHeight + metrics.StageGap:0} w={viewportSize.X:0} h={metrics.HandHeight:0}");
+
+		AddRectReport(lines, "Stage");
+		AddRectReport(lines, "Stage/MainPlayArea");
+		AddRectReport(lines, "Stage/MainPlayArea/LeftHudColumn");
+		AddRectReport(lines, "Stage/MainPlayArea/LeftHudColumn/AimProgressPanel");
+		AddRectReport(lines, "Stage/MainPlayArea/CenterPanel/BottleField");
+		AddRectReport(lines, "Stage/MainPlayArea/RightHudColumn");
+		AddRectReport(lines, "Stage/MainPlayArea/RightHudColumn/TopActions");
+		AddRectReport(lines, "Stage/MainPlayArea/RightHudColumn/RoundStatusPanel");
+		AddRectReport(lines, "Stage/HandPanel");
+		AddRectReport(lines, "Overlays/DeckOverlay/DeckOverlayRoot/DeckOverlaySurface");
+		File.WriteAllText(reportPath, string.Join(System.Environment.NewLine, lines) + System.Environment.NewLine);
+		GD.Print($"SLIME_CSHARP_UI_LAYOUT_REPORT {reportPath}");
+	}
+
+	private void AddRectReport(List<string> lines, NodePath path)
+	{
+		var node = GetNodeOrNull<Control>(path);
+		if (node == null)
+			return;
+
+		var rect = node.GetGlobalRect();
+		lines.Add($"{path} x={rect.Position.X:0.##} y={rect.Position.Y:0.##} w={rect.Size.X:0.##} h={rect.Size.Y:0.##}");
+	}
+
+	private static string? ArgValue(IEnumerable<string> args, string prefix)
+	{
+		return args.FirstOrDefault(arg => arg.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
 	}
 
 	public void RestartRun()
@@ -394,6 +567,7 @@ public partial class Main : Control
 			Require(firstCard.HoverTooltipText.Contains("词条说明", StringComparison.Ordinal), "手牌悬停提示缺少词条说明。");
 			ShowKeywordTooltip(firstCard, firstCard.HoverTooltipText);
 			Require(_keywordTooltipPanel.Visible, "词条提示面板没有显示。");
+			Require(_keywordTooltipPanel.GlossaryEntryCount > 0, "词条提示面板没有生成右侧词条条目。");
 			HideKeywordTooltip(firstCard);
 
 			firstCard.GetNode<Button>("%ClickShield").EmitSignal(BaseButton.SignalName.Pressed);

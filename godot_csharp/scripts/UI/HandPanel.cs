@@ -13,6 +13,7 @@ public partial class HandPanel : Control, IUiPanel
 	private Label _drawPileCountLabel = null!;
 	private HandLayoutManager _handLayoutManager = null!;
 	private TextureButton _endRoundButton = null!;
+	private TextureRect _endRoundShadow = null!;
 	private Label _endRoundLabel = null!;
 	private TextureButton _discardPileButton = null!;
 	private Label _discardPileCountLabel = null!;
@@ -30,15 +31,18 @@ public partial class HandPanel : Control, IUiPanel
 		_drawPileCountLabel = GetNode<Label>("%DrawPileCountLabel");
 		_handLayoutManager = GetNode<HandLayoutManager>("%HandContainer");
 		_endRoundButton = GetNode<TextureButton>("%EndRoundButton");
+		_endRoundShadow = GetNode<TextureRect>("%EndRoundShadow");
 		_endRoundLabel = GetNode<Label>("%EndRoundLabel");
 		_discardPileButton = GetNode<TextureButton>("%DiscardPileButton");
 		_discardPileCountLabel = GetNode<Label>("%DiscardPileCountLabel");
+		var drawPileSlot = (Control)_drawPileButton.GetParent();
+		var discardPileSlot = (Control)_discardPileButton.GetParent();
 
 		_endRoundButton.Pressed += () => _main.OnEndRoundPressed();
 		_drawPileButton.Pressed += () => _main.OpenDeckOverlay("draw");
 		_discardPileButton.Pressed += () => _main.OpenDeckOverlay("discard");
-		UiHoverAnimator.BindRightTilt(_drawPileButton);
-		UiHoverAnimator.BindRightTilt(_discardPileButton);
+		UiHoverAnimator.BindRightTilt(_drawPileButton, drawPileSlot);
+		UiHoverAnimator.BindRightTilt(_discardPileButton, discardPileSlot);
 		UiHoverAnimator.BindTextScale(_endRoundButton, _endRoundLabel);
 	}
 
@@ -66,6 +70,7 @@ public partial class HandPanel : Control, IUiPanel
 			_endRoundButton.Disabled = state.GameOver || state.AwaitingReward || state.Hand.Count == 0;
 		}
 		_endRoundButton.Modulate = _endRoundButton.Disabled ? new Color(1.0f, 1.0f, 1.0f, 0.45f) : Colors.White;
+		_endRoundShadow.Modulate = _endRoundButton.Disabled ? new Color(1.0f, 1.0f, 1.0f, 0.45f) : Colors.White;
 		if (_endRoundButton.Disabled)
 			UiHoverAnimator.ResetScale(_endRoundLabel);
 

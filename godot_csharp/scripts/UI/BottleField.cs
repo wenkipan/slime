@@ -100,9 +100,9 @@ public partial class BottleField : Control, IUiPanel
 			? new Color(0.18f, 0.98f, 0.72f, 0.46f)
 			: new Color(1.0f, 0.80f, 0.28f, 0.44f);
 
-		button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, 24));
-		button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent, glow, 30));
-		button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, 18));
+			button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, UiTokens.Space.Md));
+			button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent, glow, UiTokens.Space.Lg));
+			button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, UiTokens.Space.Sm));
 	}
 
 	private static void ApplyTargetCandidateGlow(Button button)
@@ -110,9 +110,9 @@ public partial class BottleField : Control, IUiPanel
 		var accent = new Color(0.68f, 0.94f, 1.0f, 0.86f);
 		var glow = new Color(0.24f, 0.86f, 1.0f, 0.20f);
 
-		button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, 10));
-		button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent.Lightened(0.12f), glow, 18));
-		button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, 12));
+			button.AddThemeStyleboxOverride("normal", BuildGlowStyle(button.GetThemeStylebox("normal"), accent, glow, UiTokens.Space.Xs));
+			button.AddThemeStyleboxOverride("hover", BuildGlowStyle(button.GetThemeStylebox("hover"), accent.Lightened(0.12f), glow, UiTokens.Space.Sm));
+			button.AddThemeStyleboxOverride("pressed", BuildGlowStyle(button.GetThemeStylebox("pressed"), accent.Lightened(0.18f), glow, UiTokens.Space.Sm));
 	}
 
 	private static StyleBox BuildGlowStyle(StyleBox source, Color borderColor, Color shadowColor, int shadowSize)
@@ -123,7 +123,7 @@ public partial class BottleField : Control, IUiPanel
 		style.BorderColor = borderColor;
 		style.ShadowColor = shadowColor;
 		style.ShadowSize = shadowSize;
-		style.SetBorderWidthAll(4);
+			style.SetBorderWidthAll(UiTokens.Space.Xxs);
 		return style;
 	}
 

@@ -1,0 +1,107 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/KeywordTooltipPanel.cs" id="1_tooltip_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/keyword_tooltip_entry.tscn" id="2_entry_scene"]
+[ext_resource type="Texture2D" path="res://assets/textures/card_benday_dots.png" id="3_benday_dots"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_sticker"]
+bg_color = Color(0.972549, 0.917647, 0.760784, 0.98)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.045, 0.038, 0.032, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0.045, 0.038, 0.032, 0.42)
+shadow_size = 4
+shadow_offset = Vector2(8, 8)
+anti_aliasing = true
+
+[node name="KeywordTooltip" type="PanelContainer"]
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_sticker")
+script = ExtResource("1_tooltip_script")
+EntryScene = ExtResource("2_entry_scene")
+
+[node name="OuterMargin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Columns" type="HBoxContainer" parent="OuterMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="PrimaryColumn" type="VBoxContainer" parent="OuterMargin/Columns"]
+custom_minimum_size = Vector2(336, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="OuterMargin/Columns/PrimaryColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.045, 0.038, 0.032, 1)
+theme_override_font_sizes/font_size = 20
+text = "分裂"
+autowrap_mode = 3
+
+[node name="TitleUnderline" type="ColorRect" parent="OuterMargin/Columns/PrimaryColumn"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.045, 0.038, 0.032, 1)
+
+[node name="BodyLabel" type="Label" parent="OuterMargin/Columns/PrimaryColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0862745, 0.0666667, 0.0470588, 1)
+theme_override_constants/line_spacing = 4
+theme_override_font_sizes/font_size = 16
+text = "史莱姆分裂。\n目标：【单目标】\ntag：分裂\n点击后需要选择 1 个目标。"
+autowrap_mode = 3
+
+[node name="ColumnDivider" type="ColorRect" parent="OuterMargin/Columns"]
+custom_minimum_size = Vector2(4, 0)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+color = Color(0.045, 0.038, 0.032, 1)
+
+[node name="GlossaryColumn" type="VBoxContainer" parent="OuterMargin/Columns"]
+custom_minimum_size = Vector2(304, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="GlossaryHeader" type="HBoxContainer" parent="OuterMargin/Columns/GlossaryColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderDots" type="TextureRect" parent="OuterMargin/Columns/GlossaryColumn/GlossaryHeader"]
+custom_minimum_size = Vector2(44, 18)
+layout_mode = 2
+mouse_filter = 2
+modulate = Color(0.95, 0.23, 0.34, 0.28)
+texture = ExtResource("3_benday_dots")
+expand_mode = 1
+
+[node name="GlossaryTitleLabel" type="Label" parent="OuterMargin/Columns/GlossaryColumn/GlossaryHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.045, 0.038, 0.032, 1)
+theme_override_font_sizes/font_size = 16
+text = "词条说明"
+
+[node name="EntriesColumn" type="VBoxContainer" parent="OuterMargin/Columns/GlossaryColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0

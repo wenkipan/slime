@@ -31,7 +31,7 @@ uniform float time_offset = 0.0;
 group_uniforms Color;
 uniform vec4 glow_color : source_color = vec4(0.13, 1.0, 0.38, 1.0);
 uniform vec4 hot_color : source_color = vec4(0.13, 1.0, 0.38, 1.0);
-uniform float glow_opacity : hint_range(0.0, 2.0) = 0.82;
+uniform float glow_opacity : hint_range(0.0, 2.0) = 0.0;
 uniform float outline_opacity : hint_range(0.0, 2.0) = 0.68;
 uniform float outline_flow_strength : hint_range(0.0, 1.0) = 0.22;
 uniform float outline_breath_strength : hint_range(0.0, 0.5) = 0.28;

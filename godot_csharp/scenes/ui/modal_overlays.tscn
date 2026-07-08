@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/UI/OverlaysPanel.cs" id="1_overlays_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/reward_choice_button.tscn" id="2_reward_choice"]
@@ -10,78 +10,6 @@ shader = ExtResource("4_backdrop_blur")
 shader_parameter/blur_radius = 3.0
 shader_parameter/tint = Color(0.01, 0.025, 0.03, 0.7)
 shader_parameter/overlay_alpha = 0.8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_overlay"]
-bg_color = Color(0.0431373, 0.0862745, 0.0980392, 0.98)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.356863, 0.529412, 0.592157, 1)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
-bg_color = Color(0.121569, 0.215686, 0.282353, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.223529, 0.329412, 0.431373, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_hover"]
-bg_color = Color(0.176471, 0.262745, 0.345098, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.956863, 0.788235, 0.364706, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_danger"]
-bg_color = Color(0.376471, 0.254902, 0.286275, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.533333, 0.360784, 0.396078, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_skip"]
-bg_color = Color(0.290196, 0.247059, 0.141176, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.509804, 0.423529, 0.203922, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pressed"]
-bg_color = Color(0.0470588, 0.0941176, 0.133333, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.980392, 0.996078, 0.980392, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
 
 [node name="Overlays" type="Control"]
 script = ExtResource("1_overlays_script")
@@ -131,31 +59,29 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_overlay")
+theme_type_variation = &"OverlayPanel"
 
 [node name="Margin" type="MarginContainer" parent="RewardOverlay/Surface/Panel"]
 layout_mode = 2
 theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_bottom = 24
 
 [node name="Box" type="VBoxContainer" parent="RewardOverlay/Surface/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 
 [node name="RewardOverlayTitle" type="Label" parent="RewardOverlay/Surface/Panel/Margin/Box"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"OverlayTitleLabel"
 horizontal_alignment = 1
 
 [node name="RewardOverlaySubtitle" type="Label" parent="RewardOverlay/Surface/Panel/Margin/Box"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"MutedLabel"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -171,34 +97,28 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
 
 [node name="RewardActions" type="HBoxContainer" parent="RewardOverlay/Surface/Panel/Margin/Box"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 16
 alignment = 1
 
 [node name="RewardBackButton" type="Button" parent="RewardOverlay/Surface/Panel/Margin/Box/RewardActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(132, 36)
+custom_minimum_size = Vector2(136, 40)
 layout_mode = 2
 tooltip_text = "返回上一层奖励选择"
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_styles/normal = SubResource("StyleBoxFlat_danger")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_type_variation = &"DangerButton"
 text = "返回事件选择"
 
 [node name="RewardSkipButton" type="Button" parent="RewardOverlay/Surface/Panel/Margin/Box/RewardActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(132, 36)
+custom_minimum_size = Vector2(136, 40)
 layout_mode = 2
 tooltip_text = "放弃本次奖励"
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_styles/normal = SubResource("StyleBoxFlat_skip")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_type_variation = &"SkipButton"
 text = "跳过本包"
 
 [node name="DeckOverlay" type="CanvasLayer" parent="."]
@@ -250,19 +170,13 @@ theme_override_constants/separation = 8
 [node name="DeckOverlayTitle" type="Label" parent="DeckOverlay/DeckOverlayRoot/DeckOverlaySurface/DeckChrome"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_colors/font_outline_color = Color(0.0156863, 0.0313726, 0.0352941, 0.86)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 24
+theme_type_variation = &"OverlayTitleLabel"
 horizontal_alignment = 1
 
 [node name="DeckOverlaySubtitle" type="Label" parent="DeckOverlay/DeckOverlayRoot/DeckOverlaySurface/DeckChrome"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.82, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0.0156863, 0.0313726, 0.0352941, 0.8)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"OverlaySubtitleLabel"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -280,8 +194,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 1
-theme_override_constants/h_separation = 26
-theme_override_constants/v_separation = 30
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 32
 
 [node name="DeckActions" type="HBoxContainer" parent="DeckOverlay/DeckOverlayRoot/DeckOverlaySurface/DeckChrome"]
 visible = false
@@ -290,11 +204,8 @@ alignment = 1
 
 [node name="DeckOverlayCloseButton" type="Button" parent="DeckOverlay/DeckOverlayRoot/DeckOverlaySurface/DeckChrome/DeckActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(108, 36)
+custom_minimum_size = Vector2(112, 40)
 layout_mode = 2
 tooltip_text = "关闭牌列表"
-theme_override_colors/font_color = Color(0.901961, 0.956863, 0.933333, 1)
-theme_override_styles/normal = SubResource("StyleBoxFlat_button")
-theme_override_styles/hover = SubResource("StyleBoxFlat_button_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pressed")
+theme_type_variation = &"OverlayButton"
 text = "关闭"
