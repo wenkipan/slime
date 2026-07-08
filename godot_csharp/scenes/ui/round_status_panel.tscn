@@ -1,0 +1,94 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/RoundStatusPanel.cs" id="1_round_script"]
+[ext_resource type="Texture2D" path="res://assets/UIs/round.png" id="2_round_texture"]
+
+[node name="RoundStatusPanel" type="Control"]
+custom_minimum_size = Vector2(260, 350)
+mouse_filter = 2
+script = ExtResource("1_round_script")
+
+[node name="Texture" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_round_texture")
+expand_mode = 1
+
+[node name="RoundTitleLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.16
+anchor_top = 0.035
+anchor_right = 0.82
+anchor_bottom = 0.17
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.972549, 0.843137, 1)
+theme_override_colors/font_outline_color = Color(0.0470588, 0.0156863, 0.0313726, 0.94)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 24
+text = "回合"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoundCounterLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.12
+anchor_top = 0.22
+anchor_right = 0.87
+anchor_bottom = 0.36
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0470588, 0.0392157, 0.0313726, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.7)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 22
+text = "第 1 / 5 回合"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HazardNameLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.12
+anchor_top = 0.42
+anchor_right = 0.87
+anchor_bottom = 0.55
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0980392, 0.0235294, 0.0470588, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.72)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 19
+text = "结束负面：空"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="HazardCopyLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.14
+anchor_top = 0.58
+anchor_right = 0.84
+anchor_bottom = 0.86
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0470588, 0.0392157, 0.0313726, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.58)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 15
+text = "本回合结束时触发。"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3

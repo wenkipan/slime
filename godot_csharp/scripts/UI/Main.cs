@@ -35,27 +35,27 @@ public partial class Main : Control
 	private GameEngine? _engine;
 	private Control _slimeContainer = null!;
 	private Control _handContainer = null!;
-	private Button _deckButton = null!;
-	private Button _endRoundButton = null!;
+	private BaseButton _deckButton = null!;
+	private BaseButton _endRoundButton = null!;
 	private Control _deckOverlay = null!;
 	private Button _deckCloseButton = null!;
 	private string _deckOverlayMode = "run";
 	private int _pendingCardInstanceId = -1;
 	private readonly List<int> _pendingTargets = [];
 
-	private TopGoalBar _topGoalBar = null!;
+	private AimProgressPanel _aimPanel = null!;
+	private RoundStatusPanel _roundPanel = null!;
 	private TopActions _topActions = null!;
 	private BottleField _bottleField = null!;
-	private HazardPanel _hazardPanel = null!;
-	private SlimeInspector _slimeInspector = null!;
 	private HandPanel _handPanel = null!;
 	private TargetingLayer _targetingLayer = null!;
 	private OverlaysPanel _overlaysPanel = null!;
 	private ColorRect _workbenchShade = null!;
 	private VBoxContainer _stage = null!;
 	private HBoxContainer _mainPlayArea = null!;
+	private VBoxContainer _leftHudColumn = null!;
 	private VBoxContainer _centerPanel = null!;
-	private VBoxContainer _rightPanel = null!;
+	private VBoxContainer _rightHudColumn = null!;
 
 	private readonly List<IUiPanel> _panels = [];
 
@@ -102,7 +102,7 @@ public partial class Main : Control
 		_handContainer = _handPanel.HandContainer;
 		_slimeContainer = _bottleField.SlimeContainer;
 		_endRoundButton = _handPanel.EndRoundButton;
-		_deckButton = _topActions.GetNode<Button>("%DeckButton");
+		_deckButton = _topActions.GetNode<BaseButton>("%DeckButton");
 		_deckOverlay = _overlaysPanel.DeckOverlay;
 		_deckCloseButton = _overlaysPanel.DeckOverlayCloseButton;
 
@@ -161,22 +161,21 @@ public partial class Main : Control
 		_workbenchShade = GetNode<ColorRect>("WorkbenchShade");
 		_stage = GetNode<VBoxContainer>("Stage");
 		_mainPlayArea = GetNode<HBoxContainer>("Stage/MainPlayArea");
+		_leftHudColumn = GetNode<VBoxContainer>("Stage/MainPlayArea/LeftHudColumn");
 		_centerPanel = GetNode<VBoxContainer>("Stage/MainPlayArea/CenterPanel");
-		_rightPanel = GetNode<VBoxContainer>("Stage/MainPlayArea/RightPanel");
-		_topGoalBar = GetNode<TopGoalBar>("%TopGoalBar");
+		_rightHudColumn = GetNode<VBoxContainer>("Stage/MainPlayArea/RightHudColumn");
+		_aimPanel = GetNode<AimProgressPanel>("%AimProgressPanel");
+		_roundPanel = GetNode<RoundStatusPanel>("%RoundStatusPanel");
 		_topActions = GetNode<TopActions>("%TopActions");
 		_bottleField = GetNode<BottleField>("%BottleField");
-		_hazardPanel = GetNode<HazardPanel>("%HazardPanel");
-		_slimeInspector = GetNode<SlimeInspector>("%SlimeInspector");
 		_handPanel = GetNode<HandPanel>("%HandPanel");
 		_targetingLayer = GetNode<TargetingLayer>("%TargetingLayer");
 		_overlaysPanel = GetNode<OverlaysPanel>("%Overlays");
 
-		_panels.Add(_topGoalBar);
+		_panels.Add(_aimPanel);
+		_panels.Add(_roundPanel);
 		_panels.Add(_topActions);
 		_panels.Add(_bottleField);
-		_panels.Add(_hazardPanel);
-		_panels.Add(_slimeInspector);
 		_panels.Add(_handPanel);
 		_panels.Add(_targetingLayer);
 		_panels.Add(_overlaysPanel);
@@ -197,16 +196,28 @@ public partial class Main : Control
 
 		_stage.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
 		_mainPlayArea.AddThemeConstantOverride("separation", ScaledInt(16, uiScale));
+		_leftHudColumn.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
 		_centerPanel.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
-		_rightPanel.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
+		_rightHudColumn.AddThemeConstantOverride("separation", ScaledInt(12, uiScale));
+		_topActions.AddThemeConstantOverride("separation", ScaledInt(14, uiScale));
 
-		var rightWidth = Mathf.Clamp(300.0f * horizontalScale, 196.0f, 340.0f);
+		var leftWidth = Mathf.Clamp(510.0f * horizontalScale, 330.0f, 540.0f);
+		var aimHeight = leftWidth * 635.0f / 931.0f;
+		var rightWidth = Mathf.Clamp(270.0f * horizontalScale, 206.0f, 292.0f);
+		var roundWidth = Mathf.Clamp(260.0f * horizontalScale, 206.0f, rightWidth);
+		var roundHeight = roundWidth * 652.0f / 485.0f;
 		var handHeight = Mathf.Clamp(260.0f * verticalScale, 188.0f, 300.0f);
-		var inspectorHeight = Mathf.Clamp(180.0f * verticalScale, 132.0f, 210.0f);
+		var actionSize = Mathf.Clamp(66.0f * uiScale, 52.0f, 76.0f);
 
-		_rightPanel.CustomMinimumSize = new Vector2(Mathf.Round(rightWidth), 0.0f);
+		_leftHudColumn.CustomMinimumSize = new Vector2(Mathf.Round(leftWidth), 0.0f);
+		_aimPanel.CustomMinimumSize = new Vector2(Mathf.Round(leftWidth), Mathf.Round(aimHeight));
+		_rightHudColumn.CustomMinimumSize = new Vector2(Mathf.Round(rightWidth), 0.0f);
+		_roundPanel.CustomMinimumSize = new Vector2(Mathf.Round(roundWidth), Mathf.Round(roundHeight));
 		_handPanel.CustomMinimumSize = new Vector2(0.0f, Mathf.Round(handHeight));
-		_slimeInspector.CustomMinimumSize = new Vector2(0.0f, Mathf.Round(inspectorHeight));
+		foreach (var child in _topActions.GetChildren().OfType<Control>())
+		{
+			child.CustomMinimumSize = new Vector2(Mathf.Round(actionSize), Mathf.Round(actionSize));
+		}
 		_workbenchShade.OffsetTop = -Mathf.Round(handHeight + 20.0f * uiScale);
 	}
 

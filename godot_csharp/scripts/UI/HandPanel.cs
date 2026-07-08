@@ -9,28 +9,37 @@ public partial class HandPanel : Control, IUiPanel
 	[Export] public PackedScene CardScene { get; set; } = null!;
 
 	private Main _main = null!;
-	private Button _drawPileButton = null!;
+	private TextureButton _drawPileButton = null!;
+	private Label _drawPileCountLabel = null!;
 	private HandLayoutManager _handLayoutManager = null!;
-	private Button _endRoundButton = null!;
-	private Button _discardPileButton = null!;
+	private TextureButton _endRoundButton = null!;
+	private Label _endRoundLabel = null!;
+	private TextureButton _discardPileButton = null!;
+	private Label _discardPileCountLabel = null!;
 	private readonly Dictionary<int, CardUI> _cardsByInstanceId = [];
 
 	public Control HandContainer => _handLayoutManager;
-	public Button EndRoundButton => _endRoundButton;
+	public BaseButton EndRoundButton => _endRoundButton;
 
 	public void InitializePanel(Main main)
 	{
 		_main = main;
 		if (CardScene == null)
 			throw new InvalidOperationException("HandPanel 需要在 tscn 中配置 CardScene。");
-		_drawPileButton = GetNode<Button>("%DrawPileButton");
+		_drawPileButton = GetNode<TextureButton>("%DrawPileButton");
+		_drawPileCountLabel = GetNode<Label>("%DrawPileCountLabel");
 		_handLayoutManager = GetNode<HandLayoutManager>("%HandContainer");
-		_endRoundButton = GetNode<Button>("%EndRoundButton");
-		_discardPileButton = GetNode<Button>("%DiscardPileButton");
+		_endRoundButton = GetNode<TextureButton>("%EndRoundButton");
+		_endRoundLabel = GetNode<Label>("%EndRoundLabel");
+		_discardPileButton = GetNode<TextureButton>("%DiscardPileButton");
+		_discardPileCountLabel = GetNode<Label>("%DiscardPileCountLabel");
 
 		_endRoundButton.Pressed += () => _main.OnEndRoundPressed();
 		_drawPileButton.Pressed += () => _main.OpenDeckOverlay("draw");
 		_discardPileButton.Pressed += () => _main.OpenDeckOverlay("discard");
+		UiHoverAnimator.BindRightTilt(_drawPileButton);
+		UiHoverAnimator.BindRightTilt(_discardPileButton);
+		UiHoverAnimator.BindTextScale(_endRoundButton, _endRoundLabel);
 	}
 
 	public void Refresh(GameState state)
@@ -46,16 +55,19 @@ public partial class HandPanel : Control, IUiPanel
 		_handLayoutManager.SelectedCardInstanceId = pendingCard?.InstanceId ?? -1;
 		if (pendingCard != null)
 		{
-			_endRoundButton.Text = "取消选择";
+			_endRoundLabel.Text = "取消选择";
 			_endRoundButton.TooltipText = $"取消 {pendingCard.Name} 的目标选择（右键也可取消，已选 {_main.PendingTargets.Count}/{Main.CardTargetsNeeded(pendingCard)}）";
 			_endRoundButton.Disabled = state.GameOver;
 		}
 		else
 		{
-			_endRoundButton.Text = state.AwaitingReward ? "等待事件" : "结束回合";
+			_endRoundLabel.Text = state.AwaitingReward ? "等待事件" : "结束回合";
 			_endRoundButton.TooltipText = state.AwaitingReward ? "请在覆盖层选择事件或跳过" : "弃掉剩余手牌，进入负面卡阶段";
 			_endRoundButton.Disabled = state.GameOver || state.AwaitingReward || state.Hand.Count == 0;
 		}
+		_endRoundButton.Modulate = _endRoundButton.Disabled ? new Color(1.0f, 1.0f, 1.0f, 0.45f) : Colors.White;
+		if (_endRoundButton.Disabled)
+			UiHoverAnimator.ResetScale(_endRoundLabel);
 
 		var handCards = state.Hand.Cards.ToArray();
 		var liveIds = new HashSet<int>();
@@ -115,11 +127,11 @@ public partial class HandPanel : Control, IUiPanel
 
 	private void RefreshPileButtons(GameState state)
 	{
-		_drawPileButton.Text = $"抽牌堆\n{state.DrawPile.Count}";
+		_drawPileCountLabel.Text = state.DrawPile.Count.ToString();
 		_drawPileButton.TooltipText = $"查看抽牌堆（{state.DrawPile.Count} 张）";
 		_drawPileButton.Disabled = false;
 
-		_discardPileButton.Text = $"弃牌堆\n{state.DiscardPile.Count}";
+		_discardPileCountLabel.Text = state.DiscardPile.Count.ToString();
 		_discardPileButton.TooltipText = $"查看弃牌堆（{state.DiscardPile.Count} 张）";
 		_discardPileButton.Disabled = false;
 	}

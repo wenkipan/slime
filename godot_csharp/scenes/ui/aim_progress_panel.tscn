@@ -1,0 +1,144 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/AimProgressPanel.cs" id="1_aim_script"]
+[ext_resource type="Texture2D" path="res://assets/UIs/aim.png" id="2_aim_texture"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progress_bg"]
+bg_color = Color(0.0235294, 0.0196078, 0.0196078, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.0313726, 0.027451, 0.0235294, 0.72)
+corner_radius_top_left = 999
+corner_radius_top_right = 999
+corner_radius_bottom_right = 999
+corner_radius_bottom_left = 999
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_progress_fill"]
+bg_color = Color(0.647059, 0.937255, 0.282353, 0.88)
+corner_radius_top_left = 999
+corner_radius_top_right = 999
+corner_radius_bottom_right = 999
+corner_radius_bottom_left = 999
+
+[node name="AimProgressPanel" type="Control"]
+custom_minimum_size = Vector2(510, 348)
+mouse_filter = 2
+script = ExtResource("1_aim_script")
+
+[node name="Texture" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_aim_texture")
+expand_mode = 1
+
+[node name="AimTitleLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.24
+anchor_top = 0.045
+anchor_right = 0.76
+anchor_bottom = 0.19
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.972549, 0.843137, 1)
+theme_override_colors/font_outline_color = Color(0.0470588, 0.0156863, 0.0313726, 0.94)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 24
+text = "SIZE 目标"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.14
+anchor_top = 0.24
+anchor_right = 0.86
+anchor_bottom = 0.44
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0470588, 0.0392157, 0.0313726, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.7)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 37
+text = "0 / 25"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CurrentSizeLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.12
+anchor_top = 0.47
+anchor_right = 0.48
+anchor_bottom = 0.58
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0470588, 0.0392157, 0.0313726, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.64)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 20
+text = "当前 SIZE 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TargetSizeLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.52
+anchor_top = 0.47
+anchor_right = 0.88
+anchor_bottom = 0.58
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0470588, 0.0392157, 0.0313726, 1)
+theme_override_colors/font_outline_color = Color(1, 0.960784, 0.85098, 0.64)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 20
+text = "目标 SIZE 25"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SizeProgressBar" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.07
+anchor_top = 0.655
+anchor_right = 0.925
+anchor_bottom = 0.76
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_progress_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_progress_fill")
+max_value = 25.0
+show_percentage = false
+
+[node name="ProgressLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.18
+anchor_top = 0.655
+anchor_right = 0.82
+anchor_bottom = 0.76
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.980392, 0.87451, 1)
+theme_override_colors/font_outline_color = Color(0.0196078, 0.0156863, 0.0156863, 0.94)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "进度 0%"
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://70hglsrvvq55" path="res://scripts/UI/CardUI.cs" id="1_card_ui_script"]
 [ext_resource type="Script" uid="uid://bslhcaffexbxw" path="res://scripts/UI/CardBorderFlow.cs" id="3_border_flow_script"]
 [ext_resource type="Shader" uid="uid://dcgtym87n754p" path="res://shaders/card_border_flow.gdshader" id="4_border_flow_shader"]
+[ext_resource type="Texture2D" uid="uid://x2hy3fs65mss" path="res://assets/textures/card_benday_dots.png" id="5_benday_dots"]
+[ext_resource type="Shader" path="res://shaders/benday_corner_mask.gdshader" id="6_benday_mask_shader"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_border_flow"]
 shader = ExtResource("4_border_flow_shader")
@@ -39,8 +41,30 @@ shader_parameter/inner_edge_strength = 0.18
 [sub_resource type="ViewportTexture" id="ViewportTexture_card"]
 viewport_path = NodePath("CardRenderViewport")
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_benday_top_right"]
+shader = ExtResource("6_benday_mask_shader")
+shader_parameter/flip_x = 0.0
+shader_parameter/flip_y = 0.0
+shader_parameter/cut_threshold = 0.92
+shader_parameter/mask_softness = 0.055
+shader_parameter/wave_strength = 0.085
+shader_parameter/wave_a = 8.4
+shader_parameter/wave_b = 10.8
+shader_parameter/phase = 0.65
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_benday_bottom_left"]
+shader = ExtResource("6_benday_mask_shader")
+shader_parameter/flip_x = 1.0
+shader_parameter/flip_y = 1.0
+shader_parameter/cut_threshold = 0.88
+shader_parameter/mask_softness = 0.05
+shader_parameter/wave_strength = 0.1
+shader_parameter/wave_a = 7.1
+shader_parameter/wave_b = 12.6
+shader_parameter/phase = 2.15
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0.972549, 0.92549, 0.764706, 1)
+bg_color = Color(0.952941, 0.878431, 0.772549, 1)
 draw_center = true
 corner_radius_top_left = 28
 corner_radius_top_right = 28
@@ -57,7 +81,7 @@ corner_radius_bottom_left = 20
 anti_aliasing = true
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_content"]
-bg_color = Color(0.972549, 0.92549, 0.764706, 1)
+bg_color = Color(0.952941, 0.878431, 0.772549, 1)
 draw_center = true
 corner_radius_top_left = 12
 corner_radius_top_right = 12
@@ -209,6 +233,36 @@ layout_mode = 0
 theme_override_colors/font_color = Color(0.568627, 0.662745, 0.705882, 1)
 theme_override_font_sizes/font_size = 24
 text = "分裂"
+
+[node name="TopRightBendayDots" type="TextureRect" parent="CardRenderViewport/CardRenderRoot"]
+material = SubResource("ShaderMaterial_benday_top_right")
+layout_mode = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -150.0
+offset_top = 20.0
+offset_right = -18.0
+offset_bottom = 142.0
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0.16)
+texture = ExtResource("5_benday_dots")
+texture_filter = 2
+expand_mode = 1
+
+[node name="BottomLeftBendayDots" type="TextureRect" parent="CardRenderViewport/CardRenderRoot"]
+material = SubResource("ShaderMaterial_benday_bottom_left")
+layout_mode = 0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -130.0
+offset_right = 154.0
+offset_bottom = -20.0
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0.14)
+texture = ExtResource("5_benday_dots")
+texture_filter = 2
+expand_mode = 1
 
 [node name="CardTexture" type="TextureRect" parent="."]
 unique_name_in_owner = true

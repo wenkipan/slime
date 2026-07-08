@@ -1,15 +1,14 @@
 [gd_scene format=3 uid="uid://d1bq4ynx0pshr"]
 
 [ext_resource type="Script" uid="uid://bjgw6mqi275k3" path="res://scripts/UI/Main.cs" id="1_main"]
-[ext_resource type="PackedScene" uid="uid://wtl1g514ei4h" path="res://scenes/ui/top_goal_bar.tscn" id="4_goal"]
 [ext_resource type="PackedScene" path="res://scenes/ui/top_actions.tscn" id="5_actions"]
 [ext_resource type="PackedScene" uid="uid://drfo62xhrwtab" path="res://scenes/ui/bottle_field.tscn" id="6_bottle"]
-[ext_resource type="PackedScene" path="res://scenes/ui/hazard_panel.tscn" id="7_hazard"]
-[ext_resource type="PackedScene" uid="uid://wvng8qlowrav" path="res://scenes/ui/slime_inspector.tscn" id="8_inspector"]
 [ext_resource type="PackedScene" uid="uid://j0tntfwdh0lb" path="res://scenes/ui/hand_panel.tscn" id="9_hand"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_overlays.tscn" id="11_overlays"]
 [ext_resource type="Script" uid="uid://chdylj70kmm2d" path="res://scripts/UI/DisplaySettingsManager.cs" id="12_display_settings"]
-[ext_resource type="Script" path="res://scripts/UI/TargetingLayer.cs" id="13_targeting"]
+[ext_resource type="Script" uid="uid://l023qbpufk2i" path="res://scripts/UI/TargetingLayer.cs" id="13_targeting"]
+[ext_resource type="PackedScene" path="res://scenes/ui/aim_progress_panel.tscn" id="14_aim"]
+[ext_resource type="PackedScene" path="res://scenes/ui/round_status_panel.tscn" id="15_round"]
 
 [node name="SlimeBottleCSharp" type="Control" unique_id=909345778]
 layout_mode = 3
@@ -60,47 +59,51 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 16
 
+[node name="LeftHudColumn" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=414663834]
+custom_minimum_size = Vector2(510, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="AimProgressPanel" parent="Stage/MainPlayArea/LeftHudColumn" unique_id=1567042924 instance=ExtResource("14_aim")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="CenterPanel" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=1608560245]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="TopGoalBar" parent="Stage/MainPlayArea/CenterPanel" unique_id=745977788 instance=ExtResource("4_goal")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(1000, 0)
-layout_mode = 2
-size_flags_horizontal = 4
-
 [node name="BottleField" parent="Stage/MainPlayArea/CenterPanel" unique_id=2060649304 instance=ExtResource("6_bottle")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="RightPanel" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=583015298]
-custom_minimum_size = Vector2(300, 0)
+[node name="RightHudColumn" type="VBoxContainer" parent="Stage/MainPlayArea" unique_id=352105315]
+custom_minimum_size = Vector2(270, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="TopActions" parent="Stage/MainPlayArea/RightPanel" unique_id=1204449562 instance=ExtResource("5_actions")]
+[node name="TopActions" parent="Stage/MainPlayArea/RightHudColumn" unique_id=1204449562 instance=ExtResource("5_actions")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 4
 
-[node name="HazardPanel" parent="Stage/MainPlayArea/RightPanel" unique_id=1498032227 instance=ExtResource("7_hazard")]
+[node name="RoundStatusPanel" parent="Stage/MainPlayArea/RightHudColumn" unique_id=1807577057 instance=ExtResource("15_round")]
 unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="RightColumnSpacer" type="Control" parent="Stage/MainPlayArea/RightHudColumn" unique_id=1999339459]
 layout_mode = 2
 size_flags_vertical = 3
-
-[node name="SlimeInspector" parent="Stage/MainPlayArea/RightPanel" unique_id=1842735023 instance=ExtResource("8_inspector")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 180)
-layout_mode = 2
 
 [node name="HandPanel" parent="Stage" unique_id=1151046425 instance=ExtResource("9_hand")]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 260)
 layout_mode = 2
 
-[node name="TargetingLayer" type="Control" parent="."]
+[node name="TargetingLayer" type="Control" parent="." unique_id=1176249211]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
