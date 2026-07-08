@@ -293,17 +293,6 @@ public sealed class DiscardThenGrowAllAction : GameAction
 	}
 }
 
-public sealed class SetMaxPlaysAction : GameAction
-{
-	public int MaxPlays { get; init; }
-
-	public override void Execute(ActionContext context)
-	{
-		context.State.MaxPlaysThisRound = Math.Min(context.State.MaxPlaysThisRound, MaxPlays);
-		context.Engine.Log($"粘滞：本回合最多打出 {context.State.MaxPlaysThisRound} 张牌。");
-	}
-}
-
 public sealed class WeakenRandomSlimesAction : GameAction
 {
 	public int Amount { get; init; }
