@@ -30,7 +30,6 @@ public static class UiTokens
 		public const int TooltipWidth = 384;
 		public const int TooltipPrimaryWidth = 336;
 		public const int TooltipGlossaryWidth = 304;
-		public const int CardRenderPadding = 56;
 	}
 
 	public static class FontSize

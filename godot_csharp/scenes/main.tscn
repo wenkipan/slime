@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/aim_progress_panel.tscn" id="14_aim"]
 [ext_resource type="PackedScene" path="res://scenes/ui/round_status_panel.tscn" id="15_round"]
 [ext_resource type="Theme" path="res://themes/slime_theme.tres" id="16_theme"]
+[ext_resource type="PackedScene" path="res://scenes/ui/reward_choice_screen.tscn" id="17_reward_choice"]
 
 [node name="SlimeBottleCSharp" type="Control" unique_id=909345778]
 layout_mode = 3
@@ -123,3 +124,6 @@ script = ExtResource("13_targeting")
 [node name="Overlays" parent="." unique_id=801574456 instance=ExtResource("11_overlays")]
 unique_name_in_owner = true
 layout_mode = 1
+
+[node name="RewardChoiceScreen" parent="." instance=ExtResource("17_reward_choice")]
+unique_name_in_owner = true

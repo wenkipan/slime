@@ -30,6 +30,11 @@ public static class UiHoverAnimator
 		AnimateScale(control, Vector2.One, ReturnDuration, Tween.TransitionType.Cubic);
 	}
 
+	public static void ResetRotation(Control control)
+	{
+		AnimateRotation(control, 0.0f, ReturnDuration, Tween.TransitionType.Cubic);
+	}
+
 	private static void AnimateRotation(Control control, float degrees, double duration, Tween.TransitionType transition)
 	{
 		PreparePivot(control);

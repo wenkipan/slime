@@ -34,4 +34,10 @@ public partial class TopActions : HBoxContainer, IUiPanel
 		_goldAmountLabel.Text = $"${state.Gold}";
 		_resourceSummaryTooltipText = $"金币\n当前金币 {state.Gold}。";
 	}
+
+	public void ResetHoverState()
+	{
+		UiHoverAnimator.ResetRotation(_resourceSummaryButton);
+		UiHoverAnimator.ResetRotation(_deckButton);
+	}
 }

@@ -5,6 +5,7 @@ public partial class Main
 {
 	private const float KeywordTooltipPadding = UiTokens.Space.Sm;
 	private const float KeywordTooltipScreenMargin = UiTokens.Space.Sm;
+	private const int KeywordTooltipLayerIndex = 100;
 	private const string KeywordTooltipScenePath = "res://scenes/ui/keyword_tooltip.tscn";
 
 	private KeywordTooltipPanel _keywordTooltipPanel = null!;
@@ -72,6 +73,13 @@ public partial class Main
 		if (tooltipScene == null)
 			throw new InvalidOperationException($"无法加载悬停提示场景：{KeywordTooltipScenePath}");
 
+		var tooltipLayer = new CanvasLayer
+		{
+			Name = "KeywordTooltipLayer",
+			Layer = KeywordTooltipLayerIndex
+		};
+		AddChild(tooltipLayer);
+
 		_keywordTooltipPanel = tooltipScene.Instantiate<KeywordTooltipPanel>();
 		_keywordTooltipPanel.Name = "KeywordTooltip";
 		_keywordTooltipPanel.AnchorLeft = 0.0f;
@@ -81,7 +89,7 @@ public partial class Main
 		_keywordTooltipPanel.MouseFilter = MouseFilterEnum.Ignore;
 		_keywordTooltipPanel.Visible = false;
 		_keywordTooltipPanel.ZIndex = (int)RenderingServer.CanvasItemZMax;
-		AddChild(_keywordTooltipPanel);
+		tooltipLayer.AddChild(_keywordTooltipPanel);
 	}
 
 	private void UpdateKeywordTooltipPosition()

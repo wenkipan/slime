@@ -4,15 +4,16 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SlimeBottle.Runtime;
 
-	public partial class CardUI : Control
-	{
-		private const float RenderScale = 2.0f;
-		private const float RenderPadding = UiTokens.Size.CardRenderPadding;
-		private const float DescriptionTextX = 58.0f;
-		private const float DescriptionTextY = 322.0f;
-		private const float DescriptionLineHeight = 31.0f;
-		private const float DescriptionMarkerHeight = 32.0f;
-		private static readonly Regex NumberRegex = new(@"-?\d+(?:\.\d+)?", RegexOptions.Compiled);
+public partial class CardUI : Control
+{
+	public static readonly Vector2 BaseSize = new(356.0f, 492.0f);
+	private const int DescriptionFontSize = 24;
+	private const int DescriptionMinFontSize = 16;
+	private const float DescriptionTextX = 58.0f;
+	private const float DescriptionTextY = 322.0f;
+	private const float DescriptionLineHeight = 31.0f;
+	private const float DescriptionMarkerHeight = 32.0f;
+	private static readonly Regex NumberRegex = new(@"-?\d+(?:\.\d+)?", RegexOptions.Compiled);
 
 	[Signal] public delegate void CardHoveredEventHandler(CardUI card, bool isHovered);
 	[Signal] public delegate void CardButtonDownEventHandler(CardUI card);
@@ -20,9 +21,6 @@ using SlimeBottle.Runtime;
 	[Signal] public delegate void CardPressedEventHandler(CardUI card);
 	[Signal] public delegate void UpgradeNumberHoveredEventHandler(CardUI card, int numberIndex, Control anchor);
 
-	private SubViewport _cardRenderViewport = null!;
-	private Control _cardRenderRoot = null!;
-	private TextureRect _cardTexture = null!;
 	private PanelContainer _cardBackground = null!;
 	private CardBorderFlow _borderFlow = null!;
 	private Label _typeLabel = null!;
@@ -44,12 +42,11 @@ using SlimeBottle.Runtime;
 	private bool _isDisabled;
 	private bool _isReadOnly;
 	private bool _hasLayoutTarget;
+	private bool _isFittingDescription;
+	private bool _descriptionFitPending;
 
 	public override void _Ready()
 	{
-		_cardRenderViewport = GetNode<SubViewport>("%CardRenderViewport");
-		_cardRenderRoot = GetNode<Control>("%CardRenderRoot");
-		_cardTexture = GetNode<TextureRect>("%CardTexture");
 		_cardBackground = GetNode<PanelContainer>("%CardBackground");
 		_typeLabel = GetNode<Label>("%TypeLabel");
 		_nameLabel = GetNode<Label>("%NameLabel");
@@ -58,11 +55,9 @@ using SlimeBottle.Runtime;
 		_normalPanelStyle = _cardBackground.GetThemeStylebox("panel");
 		_handPanelStyle = BuildHandCardStyle(_normalPanelStyle);
 		_borderFlow = GetNode<CardBorderFlow>("%CardBorderFlow");
-		_cardTexture.Texture = _cardRenderViewport.GetTexture();
-		_cardTexture.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
-		_cardTexture.StretchMode = TextureRect.StretchModeEnum.Scale;
-		_cardTexture.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
-		Resized += RefreshRenderLayout;
+		CustomMinimumSize = BaseSize;
+		Size = BaseSize;
+		_descLabel.Resized += RequestDescriptionFit;
 
 		_clickShield.MouseEntered += () => EmitSignal(SignalName.CardHovered, this, true);
 		_clickShield.MouseExited += () => EmitSignal(SignalName.CardHovered, this, false);
@@ -83,12 +78,17 @@ using SlimeBottle.Runtime;
 		};
 
 		// 设置 Pivot 为底部中央，让堆叠偏转和悬停拉直时卡牌底部相对稳定
-		PivotOffset = new Vector2(Size.X / 2.0f, Size.Y);
-		RefreshRenderLayout();
+		PivotOffset = new Vector2(BaseSize.X * 0.5f, BaseSize.Y);
+		RefreshBorderFlowLayout();
+		RequestDescriptionFit();
+		FitDescriptionText();
 	}
 
 	public override void _Process(double delta)
 	{
+		if (_descriptionFitPending)
+			FitDescriptionText();
+
 		// 使用 Lerp 插值进行平滑动效过渡，带来顺滑肉感
 		Position = Position.Lerp(TargetPosition, (float)delta * 12.0f);
 		Rotation = Mathf.Lerp(Rotation, TargetRotation, (float)delta * 12.0f);
@@ -136,6 +136,8 @@ using SlimeBottle.Runtime;
 			: new HashSet<int>(upgradeableNumberIndices);
 		_descLabel.Text = FormatDescription(card, upgradeableNumbers);
 		RebuildUpgradeNumberHitAreas(card, upgradeableNumbers);
+		RequestDescriptionFit();
+		FitDescriptionText();
 
 		_isDisabled = disabled || readOnly;
 		_isReadOnly = readOnly;
@@ -351,44 +353,49 @@ using SlimeBottle.Runtime;
 			: value.ToString("0.##", CultureInfo.InvariantCulture);
 	}
 
-	private void RefreshRenderLayout()
+	private void RequestDescriptionFit()
 	{
-		if (_cardRenderViewport == null || _cardRenderRoot == null || _cardTexture == null)
+		_descriptionFitPending = true;
+	}
+
+	private void FitDescriptionText()
+	{
+		if (_isFittingDescription || !IsInsideTree() || IsQueuedForDeletion() || !GodotObject.IsInstanceValid(_descLabel))
+			return;
+		if (_descLabel.Size.X <= 1.0f || _descLabel.Size.Y <= 1.0f)
 			return;
 
-		var size = CardVisualSize();
-		var paddedSize = size + Vector2.One * RenderPadding * 2.0f;
-		_cardRenderViewport.Size = new Vector2I(CeilToInt(paddedSize.X * RenderScale), CeilToInt(paddedSize.Y * RenderScale));
-		_cardRenderRoot.Position = Vector2.One * RenderPadding * RenderScale;
-		_cardRenderRoot.Scale = Vector2.One * RenderScale;
-		_cardRenderRoot.Size = size;
-		_cardRenderRoot.CustomMinimumSize = size;
-
-		_cardTexture.Position = -Vector2.One * RenderPadding;
-		_cardTexture.Size = paddedSize;
-		_cardTexture.CustomMinimumSize = Vector2.Zero;
-
-		RefreshBorderFlowLayout(size);
+		_isFittingDescription = true;
+		try
+		{
+			for (var fontSize = DescriptionFontSize; fontSize >= DescriptionMinFontSize; fontSize--)
+			{
+				ApplyDescriptionFontSize(fontSize);
+				if (_descLabel.GetContentHeight() <= _descLabel.Size.Y + 0.5f)
+					break;
+			}
+		}
+		finally
+		{
+			_isFittingDescription = false;
+			_descriptionFitPending = false;
+		}
 	}
 
-	private Vector2 CardVisualSize()
+	private void ApplyDescriptionFontSize(int fontSize)
 	{
-		var size = Size;
-		if (size.X <= 1.0f || size.Y <= 1.0f)
-			size = CustomMinimumSize;
-		return size;
+		_descLabel.AddThemeFontSizeOverride("normal_font_size", fontSize);
+		_descLabel.AddThemeFontSizeOverride("bold_font_size", fontSize);
+		_descLabel.AddThemeFontSizeOverride("bold_italics_font_size", fontSize);
+		_descLabel.AddThemeFontSizeOverride("italics_font_size", fontSize);
+		_descLabel.AddThemeFontSizeOverride("mono_font_size", fontSize);
 	}
 
-	private void RefreshBorderFlowLayout(Vector2 size)
+	private void RefreshBorderFlowLayout()
 	{
 		if (_borderFlow == null)
 			return;
 
-		_borderFlow.RefreshLayout(size);
-	}
-
-	private static int CeilToInt(float value)
-	{
-		return (int)Mathf.Ceil(value);
+		_borderFlow.RefreshLayout(BaseSize);
 	}
 }

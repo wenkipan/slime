@@ -10,17 +10,20 @@ public partial class HandPanel : Control, IUiPanel
 
 	private Main _main = null!;
 	private TextureButton _drawPileButton = null!;
+	private Control _drawPileSlot = null!;
 	private Label _drawPileCountLabel = null!;
 	private HandLayoutManager _handLayoutManager = null!;
 	private TextureButton _endRoundButton = null!;
 	private TextureRect _endRoundShadow = null!;
 	private Label _endRoundLabel = null!;
 	private TextureButton _discardPileButton = null!;
+	private Control _discardPileSlot = null!;
 	private Label _discardPileCountLabel = null!;
 	private string _drawPileTooltipText = "";
 	private string _endRoundTooltipText = "";
 	private string _discardPileTooltipText = "";
 	private readonly Dictionary<int, CardUI> _cardsByInstanceId = [];
+	private bool _backgroundInteractionEnabled = true;
 
 	public Control HandContainer => _handLayoutManager;
 	public BaseButton EndRoundButton => _endRoundButton;
@@ -38,14 +41,14 @@ public partial class HandPanel : Control, IUiPanel
 		_endRoundLabel = GetNode<Label>("%EndRoundLabel");
 		_discardPileButton = GetNode<TextureButton>("%DiscardPileButton");
 		_discardPileCountLabel = GetNode<Label>("%DiscardPileCountLabel");
-		var drawPileSlot = (Control)_drawPileButton.GetParent();
-		var discardPileSlot = (Control)_discardPileButton.GetParent();
+		_drawPileSlot = (Control)_drawPileButton.GetParent();
+		_discardPileSlot = (Control)_discardPileButton.GetParent();
 
 		_endRoundButton.Pressed += () => _main.OnEndRoundPressed();
 		_drawPileButton.Pressed += () => _main.OpenDeckOverlay("draw");
 		_discardPileButton.Pressed += () => _main.OpenDeckOverlay("discard");
-		UiHoverAnimator.BindRightTilt(_drawPileButton, drawPileSlot);
-		UiHoverAnimator.BindRightTilt(_discardPileButton, discardPileSlot);
+		UiHoverAnimator.BindRightTilt(_drawPileButton, _drawPileSlot);
+		UiHoverAnimator.BindRightTilt(_discardPileButton, _discardPileSlot);
 		UiHoverAnimator.BindTextScale(_endRoundButton, _endRoundLabel);
 		_main.BindKeywordTooltip(_drawPileButton, () => _drawPileTooltipText);
 		_main.BindKeywordTooltip(_endRoundButton, () => _endRoundTooltipText);
@@ -55,6 +58,28 @@ public partial class HandPanel : Control, IUiPanel
 	public void Refresh(GameState state)
 	{
 		RefreshHandButtons(state);
+	}
+
+	public void SetBackgroundInteractionEnabled(bool enabled)
+	{
+		if (_backgroundInteractionEnabled == enabled)
+		{
+			_handLayoutManager.HoverEnabled = enabled;
+			return;
+		}
+
+		_backgroundInteractionEnabled = enabled;
+		_handLayoutManager.HoverEnabled = enabled;
+		if (!enabled)
+			ResetHoverState();
+	}
+
+	public void ResetHoverState()
+	{
+		_handLayoutManager.ClearHoverState();
+		UiHoverAnimator.ResetRotation(_drawPileSlot);
+		UiHoverAnimator.ResetRotation(_discardPileSlot);
+		UiHoverAnimator.ResetScale(_endRoundLabel);
 	}
 
 	private void RefreshHandButtons(GameState state)

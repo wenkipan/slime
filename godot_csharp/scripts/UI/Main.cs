@@ -51,6 +51,7 @@ public partial class Main : Control
 	private HandPanel _handPanel = null!;
 	private TargetingLayer _targetingLayer = null!;
 	private OverlaysPanel _overlaysPanel = null!;
+	private RewardChoiceScreen _rewardChoiceScreen = null!;
 	private ColorRect _workbenchShade = null!;
 	private VBoxContainer _stage = null!;
 	private HBoxContainer _mainPlayArea = null!;
@@ -65,10 +66,12 @@ public partial class Main : Control
 	private Vector2? _snapshotViewportSize;
 	private bool _snapshotPending;
 	private int _snapshotFramesRemaining;
+	private bool _modalOverlayWasOpen;
 
 	public GameEngine? Engine => _engine;
 	public List<int> PendingTargets => _pendingTargets;
 	public string DeckOverlayMode => _deckOverlayMode;
+	public bool IsModalOverlayOpen => (_deckOverlay != null && _deckOverlay.Visible) || (_rewardChoiceScreen != null && _rewardChoiceScreen.Visible);
 
 	public override void _Ready()
 	{
@@ -190,6 +193,7 @@ public partial class Main : Control
 		_handPanel = GetNode<HandPanel>("%HandPanel");
 		_targetingLayer = GetNode<TargetingLayer>("%TargetingLayer");
 		_overlaysPanel = GetNode<OverlaysPanel>("%Overlays");
+		_rewardChoiceScreen = GetNode<RewardChoiceScreen>("%RewardChoiceScreen");
 
 		_panels.Add(_aimPanel);
 		_panels.Add(_roundPanel);
@@ -197,6 +201,7 @@ public partial class Main : Control
 		_panels.Add(_bottleField);
 		_panels.Add(_handPanel);
 		_panels.Add(_targetingLayer);
+		_panels.Add(_rewardChoiceScreen);
 		_panels.Add(_overlaysPanel);
 	}
 
@@ -357,7 +362,7 @@ public partial class Main : Control
 				$"action_size={metrics.ActionSize:0}",
 				$"grid_overlay_visible={_gridOverlay?.Visible == true}",
 				$"deck_overlay_visible={_deckOverlay?.Visible == true}",
-				$"reward_overlay_visible={_overlaysPanel.RewardOverlay.Visible}"
+				$"reward_choice_screen_visible={_rewardChoiceScreen.Visible}"
 			};
 		var mainHeight = Math.Max(0.0f, viewportSize.Y - metrics.HandHeight - metrics.StageGap);
 		var centerX = metrics.LeftWidth + metrics.MainGap;
@@ -380,6 +385,7 @@ public partial class Main : Control
 		AddRectReport(lines, "Stage/MainPlayArea/RightHudColumn/RoundStatusPanel");
 		AddRectReport(lines, "Stage/HandPanel");
 		AddRectReport(lines, "Overlays/DeckOverlay/DeckOverlayRoot/DeckOverlaySurface");
+		AddRectReport(lines, "RewardChoiceScreen/RewardRoot/RewardSurface");
 		File.WriteAllText(reportPath, string.Join(System.Environment.NewLine, lines) + System.Environment.NewLine);
 		GD.Print($"SLIME_CSHARP_UI_LAYOUT_REPORT {reportPath}");
 	}
@@ -421,6 +427,7 @@ public partial class Main : Control
 		{
 			panel.Refresh(state);
 		}
+		SyncModalInteractionState();
 	}
 
 	public void RefreshDeckOverlay(GameState state)
@@ -567,6 +574,7 @@ public partial class Main : Control
 			Require(firstCard.HoverTooltipText.Contains("词条说明", StringComparison.Ordinal), "手牌悬停提示缺少词条说明。");
 			ShowKeywordTooltip(firstCard, firstCard.HoverTooltipText);
 			Require(_keywordTooltipPanel.Visible, "词条提示面板没有显示。");
+			Require(_keywordTooltipPanel.GetParent() is CanvasLayer { Layer: > 30 }, "词条提示没有放到高于弹层的 CanvasLayer。");
 			Require(_keywordTooltipPanel.GlossaryEntryCount > 0, "词条提示面板没有生成右侧词条条目。");
 			HideKeywordTooltip(firstCard);
 
@@ -606,14 +614,16 @@ public partial class Main : Control
 
 			_deckButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(_deckOverlay.Visible, "卡组按钮没有打开牌组弹窗。");
+			Require(_handContainer is HandLayoutManager { HoverEnabled: false }, "牌组弹层打开后仍允许手牌悬停。");
 			RequireDeckOverlayUsesCardUi();
 			_deckCloseButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(!_deckOverlay.Visible, "牌组弹窗关闭按钮没有关闭弹窗。");
+			Require(_handContainer is HandLayoutManager { HoverEnabled: true }, "牌组弹层关闭后没有恢复手牌悬停。");
 
 			_endRoundButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(engine.State.CurrentRound >= 1, "结束回合按钮 pressed 信号没有进入回合流程。");
 
-			RequireRewardOverlayUsesEventIconsAndCards(engine);
+			RequireRewardChoiceScreenUsesEventIconsAndCards(engine);
 			return true;
 		}
 		catch (Exception ex)
@@ -623,9 +633,9 @@ public partial class Main : Control
 		}
 	}
 
-	private void RequireRewardOverlayUsesEventIconsAndCards(GameEngine engine)
+	private void RequireRewardChoiceScreenUsesEventIconsAndCards(GameEngine engine)
 	{
-		var choicesRoot = _overlaysPanel.GetNode<HFlowContainer>("%RewardOverlayChoices");
+		var choicesRoot = _rewardChoiceScreen.GetNode<HFlowContainer>("%RewardChoices");
 
 		engine.State.AwaitingReward = true;
 		engine.State.RewardStage = "type";
@@ -633,9 +643,12 @@ public partial class Main : Control
 		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.GainPack, Label = "测试卡牌包" });
 		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.Gold, Label = "测试金币", Gold = 8 });
 		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.RandomEvent, Label = "测试随机事件" });
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.Skip, Label = "跳过" });
 		RefreshUi();
-		Require(_overlaysPanel.RewardOverlay.Visible, "奖励事件弹层没有显示。");
-		Require(DescendantsOfType<TextureButton>(choicesRoot).Count() >= 3, "奖励事件没有使用图片按钮。");
+		Require(_rewardChoiceScreen.Visible, "奖励选择场景没有显示。");
+		Require(_handContainer is HandLayoutManager { HoverEnabled: false }, "奖励界面打开后仍允许手牌悬停。");
+		Require(DescendantsOfType<TextureButton>(choicesRoot).Count() == 3, "奖励事件三选一没有居中剔除跳过大图标。");
+		Require(_rewardChoiceScreen.GetNode<Button>("%RewardSkipButton").Visible, "奖励跳过按钮没有放入场景动作区。");
 
 		engine.State.RewardStage = "gain";
 		engine.State.RewardChoices.Clear();
@@ -662,6 +675,7 @@ public partial class Main : Control
 		engine.State.AwaitingReward = false;
 		engine.State.RewardChoices.Clear();
 		RefreshUi();
+		Require(_handContainer is HandLayoutManager { HoverEnabled: true }, "奖励界面关闭后没有恢复手牌悬停。");
 	}
 
 	private static IEnumerable<T> DescendantsOfType<T>(Node root) where T : Node
@@ -683,11 +697,25 @@ public partial class Main : Control
 
 	private void RequireDeckOverlayUsesCardUi()
 	{
-		var overlayCards = _overlaysPanel.GetNode<HFlowContainer>("%DeckOverlayCards");
-		var hasCardUi = overlayCards.GetChildren()
-			.OfType<Control>()
-			.Any(slot => slot.GetChildren().OfType<CardUI>().Any());
-		Require(hasCardUi, "牌堆弹层没有使用 CardUI 卡牌场景。");
+		var overlayCards = _overlaysPanel.GetNode<GridContainer>("%DeckOverlayCards");
+		Require(overlayCards.Columns == 5, "牌堆弹层应使用五列网格显示卡牌。");
+		Require(
+			overlayCards.GetThemeConstant("h_separation") == overlayCards.GetThemeConstant("v_separation"),
+			"牌堆弹层卡牌横向与纵向间距应一致。"
+		);
+		var holder = overlayCards.GetChildren().OfType<CardHolder>().FirstOrDefault();
+		Require(holder is { ClipContents: false, Card: not null }, "牌堆弹层没有使用不裁切的 CardHolder。");
+		var card = holder!.Card!;
+		Require(card.Size.IsEqualApprox(CardUI.BaseSize), "CardHolder 内部卡牌没有保持 356×492 基准尺寸。");
+		Require(!DescendantsOfType<SubViewport>(card).Any(), "CardUI 不应再通过 SubViewport 渲染。");
+		var description = card.GetNode<RichTextLabel>("%DescLabel");
+		Require(!description.FitContent, "卡牌说明区不应通过 fit_content 改变卡牌高度。");
+
+		var leadingRail = _overlaysPanel.GetNode<Control>("%DeckLeadingRail");
+		var cardBand = _overlaysPanel.GetNode<ScrollContainer>("%DeckScroll");
+		var scrollbarRail = _overlaysPanel.GetNode<Control>("%DeckScrollbarRail");
+		Require(Mathf.IsEqualApprox(leadingRail.Size.X, scrollbarRail.Size.X), "牌堆弹层左右 1 栏宽度不一致。");
+		Require(cardBand.Size.X > leadingRail.Size.X * 9.0f, "牌堆弹层中间卡牌区没有占据约 10 栏宽度。");
 	}
 
 	public CardInstance? PendingCard()
@@ -718,17 +746,33 @@ public partial class Main : Control
 	public void OpenDeckOverlay(string mode)
 	{
 		_deckOverlayMode = mode;
-		if (_overlaysPanel.RewardOverlay.Visible)
-			_overlaysPanel.RewardOverlay.Visible = false;
+		HideKeywordTooltip();
+		if (_rewardChoiceScreen.Visible)
+			_rewardChoiceScreen.Visible = false;
 		if (_engine != null)
 			_overlaysPanel.OpenDeckOverlay(_engine.State);
+		SyncModalInteractionState(true);
 	}
 
 	public void CloseDeckOverlay()
 	{
 		_overlaysPanel.CloseDeckOverlay();
 		if (_engine?.State.AwaitingReward == true)
-			_overlaysPanel.RewardOverlay.Visible = true;
+			_rewardChoiceScreen.Visible = true;
+		SyncModalInteractionState();
+	}
+
+	private void SyncModalInteractionState(bool forceReset = false)
+	{
+		var modalOpen = IsModalOverlayOpen;
+		_handPanel?.SetBackgroundInteractionEnabled(!modalOpen);
+		if (modalOpen && (forceReset || !_modalOverlayWasOpen))
+		{
+			HideKeywordTooltip();
+			_handPanel?.ResetHoverState();
+			_topActions?.ResetHoverState();
+		}
+		_modalOverlayWasOpen = modalOpen;
 	}
 
 	public bool CardIsDisabled(GameState state, CardInstance card)

@@ -1,0 +1,26 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/CardHolder.cs" id="1_card_holder_script"]
+
+[node name="CardHolder" type="Control"]
+custom_minimum_size = Vector2(356, 492)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 356.0
+offset_bottom = 492.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_filter = 1
+clip_contents = false
+script = ExtResource("1_card_holder_script")
+
+[node name="CardScaleRoot" type="Control" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(356, 492)
+layout_mode = 0
+offset_right = 356.0
+offset_bottom = 492.0
+mouse_filter = 2
+clip_contents = false

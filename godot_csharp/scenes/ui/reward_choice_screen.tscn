@@ -1,0 +1,139 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/RewardChoiceScreen.cs" id="1_reward_screen"]
+[ext_resource type="PackedScene" path="res://scenes/ui/card_ui.tscn" id="2_card_ui"]
+[ext_resource type="Shader" path="res://shaders/backdrop_blur.gdshader" id="3_backdrop_blur"]
+[ext_resource type="PackedScene" path="res://scenes/ui/card_holder.tscn" id="4_card_holder"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_backdrop_blur"]
+shader = ExtResource("3_backdrop_blur")
+shader_parameter/blur_radius = 3.0
+shader_parameter/tint = Color(0.01, 0.025, 0.03, 0.95)
+shader_parameter/overlay_alpha = 0.95
+
+[node name="RewardChoiceScreen" type="CanvasLayer"]
+visible = false
+layer = 25
+script = ExtResource("1_reward_screen")
+CardScene = ExtResource("2_card_ui")
+CardHolderScene = ExtResource("4_card_holder")
+
+[node name="RewardRoot" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="RewardShade" type="ColorRect" parent="RewardRoot"]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_backdrop_blur")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(1, 1, 1, 1)
+
+[node name="RewardSurface" type="Control" parent="RewardRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="RewardLayout" type="MarginContainer" parent="RewardRoot/RewardSurface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 72
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 72
+theme_override_constants/margin_bottom = 40
+
+[node name="ScreenBox" type="VBoxContainer" parent="RewardRoot/RewardSurface/RewardLayout"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="RewardHeader" type="VBoxContainer" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="RewardTitle" type="Label" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/RewardHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"OverlayTitleLabel"
+horizontal_alignment = 1
+
+[node name="RewardSubtitle" type="Label" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/RewardHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"OverlaySubtitleLabel"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ChoiceStage" type="Control" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 1
+
+[node name="RewardScroll" type="ScrollContainer" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/ChoiceStage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="RewardChoices" type="HFlowContainer" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/ChoiceStage/RewardScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/h_separation = 32
+theme_override_constants/v_separation = 24
+alignment = 1
+
+[node name="RewardFooter" type="Control" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+mouse_filter = 1
+
+[node name="RewardBackButton" type="Button" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/RewardFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 48)
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -48.0
+offset_right = 168.0
+theme_type_variation = &"DangerButton"
+text = "返回事件选择"
+
+[node name="RewardSkipButton" type="Button" parent="RewardRoot/RewardSurface/RewardLayout/ScreenBox/RewardFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 48)
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -168.0
+offset_top = -48.0
+theme_type_variation = &"SkipButton"
+text = "跳过事件"

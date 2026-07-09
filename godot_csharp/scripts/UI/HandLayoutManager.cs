@@ -23,6 +23,20 @@ public partial class HandLayoutManager : Control
 	private int _selectedCardInstanceId = -1;
 	private ulong _pressedUntilMsec;
 	private bool _pressedButtonHeld;
+	private bool _hoverEnabled = true;
+
+	public bool HoverEnabled
+	{
+		get => _hoverEnabled;
+		set
+		{
+			if (_hoverEnabled == value)
+				return;
+			_hoverEnabled = value;
+			if (!_hoverEnabled)
+				ClearHoverState();
+		}
+	}
 
 	public int SelectedCardInstanceId
 	{
@@ -47,19 +61,25 @@ public partial class HandLayoutManager : Control
 
 	public override void _Process(double delta)
 	{
-		RefreshHoverFromMouse();
+		if (_hoverEnabled)
+			RefreshHoverFromMouse();
+		else
+			ClearHoverState();
 		RefreshPressPulse();
 	}
 
 	public void OnCardHovered(CardUI card, bool isHovered)
 	{
-		if (_selectedCardInstanceId >= 0)
+		if (!_hoverEnabled || _selectedCardInstanceId >= 0)
 			return;
 		SetHoveredCard(isHovered ? card : null);
 	}
 
 	public void OnCardButtonDown(CardUI card)
 	{
+		if (!_hoverEnabled)
+			return;
+
 		_pressedCard = card;
 		_pressedButtonHeld = true;
 		_pressedUntilMsec = Time.GetTicksMsec() + 85;
@@ -68,11 +88,25 @@ public partial class HandLayoutManager : Control
 
 	public void OnCardButtonUp(CardUI card)
 	{
+		if (!_hoverEnabled)
+			return;
+
 		if (_pressedCard == card)
 		{
 			_pressedButtonHeld = false;
 			RefreshPressPulse();
 		}
+	}
+
+	public void ClearHoverState()
+	{
+		if (_hoveredCard == null && _pressedCard == null && !_pressedButtonHeld)
+			return;
+
+		_hoveredCard = null;
+		_pressedCard = null;
+		_pressedButtonHeld = false;
+		UpdateCardLayout();
 	}
 
 	public void UpdateCardLayout()
