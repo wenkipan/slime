@@ -30,6 +30,31 @@ public partial class Main
 		UpdateKeywordTooltipPosition();
 	}
 
+	public void BindKeywordTooltip(Control control, string text, bool preferRight = true)
+	{
+		BindKeywordTooltip(control, () => text, preferRight);
+	}
+
+	public void BindKeywordTooltip(Control control, Func<string> textProvider, bool preferRight = true)
+	{
+		control.TooltipText = "";
+		if (control.MouseFilter == MouseFilterEnum.Ignore)
+			control.MouseFilter = MouseFilterEnum.Pass;
+
+		control.MouseEntered += () =>
+		{
+			var text = textProvider();
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				HideKeywordTooltip(control);
+				return;
+			}
+
+			ShowKeywordTooltip(control, text, preferRight);
+		};
+		control.MouseExited += () => HideKeywordTooltip(control);
+	}
+
 	public void HideKeywordTooltip(Control? anchor = null)
 	{
 		if (_keywordTooltipPanel == null)

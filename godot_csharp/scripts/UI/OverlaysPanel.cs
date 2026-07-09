@@ -53,6 +53,8 @@ public partial class OverlaysPanel : Control, IUiPanel
 	private Tween? _deckOpenTween;
 	private int _selectedUpgradeDeckIndex = -1;
 	private int _hoveredUpgradeNumberIndex = -1;
+	private string _rewardBackTooltipText = "";
+	private string _rewardSkipTooltipText = "";
 
 	public CanvasLayer RewardOverlay => _rewardOverlayLayer;
 	public CanvasLayer DeckOverlay => _deckOverlay;
@@ -98,6 +100,9 @@ public partial class OverlaysPanel : Control, IUiPanel
 			_main.RefreshUi();
 		};
 		_deckCloseButton.Pressed += () => _main.CloseDeckOverlay();
+		_main.BindKeywordTooltip(_rewardBackButton, () => _rewardBackTooltipText, false);
+		_main.BindKeywordTooltip(_rewardSkipButton, () => _rewardSkipTooltipText, false);
+		_main.BindKeywordTooltip(_deckCloseButton, "关闭牌列表\n返回战斗界面。", false);
 		_deckOverlayRoot.GuiInput += OnDeckOverlayRootGuiInput;
 		_deckOverlayShade.GuiInput += OnDeckOverlayShadeGuiInput;
 	}
@@ -139,10 +144,11 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_rewardOverlaySubtitle.Text = RewardSubtitle(state);
 		_rewardBackButton.Visible = state.RewardStage is not ("type" or "random_event_result");
 		_rewardBackButton.Text = RewardBackLabel(state.RewardStage);
-		_rewardBackButton.TooltipText = RewardBackTooltip(state.RewardStage);
+		_rewardBackTooltipText = RewardBackTooltip(state.RewardStage);
 		_rewardBackButton.Disabled = state.GameOver;
 		_rewardSkipButton.Visible = state.RewardStage is "gain" or "upgrade";
 		_rewardSkipButton.Text = state.RewardStage == "upgrade" ? "跳过升级包" : "跳过卡牌包";
+		_rewardSkipTooltipText = RewardSkipTooltip(state.RewardStage);
 		_rewardSkipButton.Disabled = state.GameOver;
 
 		if (state.RewardStage == "upgrade")
@@ -206,7 +212,7 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_rewardOverlayChoices.AddChild(slot);
 
 		var button = BuildTextureChoiceButton(icon, EventIconButtonSize, disabled);
-		button.TooltipText = RewardTooltip(choice);
+		_main.BindKeywordTooltip(button, RewardTooltip(choice), true);
 		button.Pressed += () => ChooseRewardIndex(index);
 		slot.AddChild(button);
 		slot.AddChild(BuildChoiceLabel(EventCaption(choice), EventChoiceSlotSize.X, UiTokens.FontSize.BodyLarge));
@@ -231,7 +237,7 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_rewardOverlayChoices.AddChild(slot);
 
 		var button = BuildTextureChoiceButton(icon, ServiceIconButtonSize, disabled);
-		button.TooltipText = RewardTooltip(choice);
+		_main.BindKeywordTooltip(button, RewardTooltip(choice), true);
 		button.Pressed += () => ChooseRewardIndex(index);
 		slot.AddChild(button);
 		slot.AddChild(BuildChoiceLabel(ServiceCaption(choice), ServiceChoiceSlotSize.X, UiTokens.FontSize.Body));
@@ -320,15 +326,14 @@ public partial class OverlaysPanel : Control, IUiPanel
 		box.AddChild(BuildStickerLabel(SlimeUpgradeBody(choice), UiTokens.FontSize.Body, false));
 
 		var tooltip = SlimeUpgradeTooltip(choice);
-		button.MouseEntered += () => _main.ShowKeywordTooltip(button, tooltip, true);
-		button.MouseExited += () => _main.HideKeywordTooltip(button);
+		_main.BindKeywordTooltip(button, tooltip, true);
 	}
 
 	private void AddFallbackTextChoice(RewardChoice choice, int index, bool disabled)
 	{
 		var button = RewardChoiceButtonScene.Instantiate<Button>();
 		button.Text = RewardButtonText(choice);
-		button.TooltipText = RewardTooltip(choice);
+		_main.BindKeywordTooltip(button, RewardTooltip(choice), true);
 		button.Disabled = disabled;
 		button.Pressed += () => ChooseRewardIndex(index);
 		_rewardOverlayChoices.AddChild(button);
@@ -927,10 +932,17 @@ public partial class OverlaysPanel : Control, IUiPanel
 	{
 		return rewardStage switch
 		{
-			"shop" => "结束商店奖励并进入下一关",
-			"shop_remove" => "返回商店商品列表",
-			_ => "返回本次非战斗事件三选一"
+			"shop" => "离开商店\n结束商店奖励并进入下一关。",
+			"shop_remove" => "返回商店\n返回商店商品列表。",
+			_ => "返回事件选择\n返回本次非战斗事件三选一。"
 		};
+	}
+
+	private static string RewardSkipTooltip(string rewardStage)
+	{
+		return rewardStage == "upgrade"
+			? "跳过升级包\n放弃本次卡牌升级。"
+			: "跳过卡牌包\n放弃本次卡牌奖励。";
 	}
 
 	private string DeckOverlayTitle()

@@ -115,7 +115,6 @@ alignment = 1
 unique_name_in_owner = true
 custom_minimum_size = Vector2(136, 40)
 layout_mode = 2
-tooltip_text = "返回上一层奖励选择"
 theme_type_variation = &"DangerButton"
 text = "返回事件选择"
 
@@ -123,7 +122,6 @@ text = "返回事件选择"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(136, 40)
 layout_mode = 2
-tooltip_text = "放弃本次奖励"
 theme_type_variation = &"SkipButton"
 text = "跳过本包"
 
@@ -212,6 +210,5 @@ alignment = 1
 unique_name_in_owner = true
 custom_minimum_size = Vector2(112, 40)
 layout_mode = 2
-tooltip_text = "关闭牌列表"
 theme_type_variation = &"OverlayButton"
 text = "关闭"

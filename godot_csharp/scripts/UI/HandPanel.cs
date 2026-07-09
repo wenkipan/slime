@@ -17,6 +17,9 @@ public partial class HandPanel : Control, IUiPanel
 	private Label _endRoundLabel = null!;
 	private TextureButton _discardPileButton = null!;
 	private Label _discardPileCountLabel = null!;
+	private string _drawPileTooltipText = "";
+	private string _endRoundTooltipText = "";
+	private string _discardPileTooltipText = "";
 	private readonly Dictionary<int, CardUI> _cardsByInstanceId = [];
 
 	public Control HandContainer => _handLayoutManager;
@@ -44,6 +47,9 @@ public partial class HandPanel : Control, IUiPanel
 		UiHoverAnimator.BindRightTilt(_drawPileButton, drawPileSlot);
 		UiHoverAnimator.BindRightTilt(_discardPileButton, discardPileSlot);
 		UiHoverAnimator.BindTextScale(_endRoundButton, _endRoundLabel);
+		_main.BindKeywordTooltip(_drawPileButton, () => _drawPileTooltipText);
+		_main.BindKeywordTooltip(_endRoundButton, () => _endRoundTooltipText);
+		_main.BindKeywordTooltip(_discardPileButton, () => _discardPileTooltipText, false);
 	}
 
 	public void Refresh(GameState state)
@@ -60,13 +66,13 @@ public partial class HandPanel : Control, IUiPanel
 		if (pendingCard != null)
 		{
 			_endRoundLabel.Text = "取消选择";
-			_endRoundButton.TooltipText = $"取消 {pendingCard.Name} 的目标选择（右键也可取消，已选 {_main.PendingTargets.Count}/{Main.CardTargetsNeeded(pendingCard)}）";
+			_endRoundTooltipText = $"取消选择\n取消 {pendingCard.Name} 的目标选择。\n右键也可取消，已选 {_main.PendingTargets.Count}/{Main.CardTargetsNeeded(pendingCard)}。";
 			_endRoundButton.Disabled = state.GameOver;
 		}
 		else
 		{
 			_endRoundLabel.Text = state.AwaitingReward ? "等待事件" : "结束回合";
-			_endRoundButton.TooltipText = state.AwaitingReward ? "请在覆盖层选择事件或跳过" : "弃掉剩余手牌，进入负面卡阶段";
+			_endRoundTooltipText = state.AwaitingReward ? "等待事件\n请在覆盖层选择事件或跳过。" : "结束回合\n弃掉剩余手牌，进入负面卡阶段。";
 			_endRoundButton.Disabled = state.GameOver || state.AwaitingReward || state.Hand.Count == 0;
 		}
 		_endRoundButton.Modulate = _endRoundButton.Disabled ? new Color(1.0f, 1.0f, 1.0f, 0.45f) : Colors.White;
@@ -133,11 +139,11 @@ public partial class HandPanel : Control, IUiPanel
 	private void RefreshPileButtons(GameState state)
 	{
 		_drawPileCountLabel.Text = state.DrawPile.Count.ToString();
-		_drawPileButton.TooltipText = $"查看抽牌堆（{state.DrawPile.Count} 张）";
+		_drawPileTooltipText = $"抽牌堆\n查看抽牌堆（{state.DrawPile.Count} 张）。";
 		_drawPileButton.Disabled = false;
 
 		_discardPileCountLabel.Text = state.DiscardPile.Count.ToString();
-		_discardPileButton.TooltipText = $"查看弃牌堆（{state.DiscardPile.Count} 张）";
+		_discardPileTooltipText = $"弃牌堆\n查看弃牌堆（{state.DiscardPile.Count} 张）。";
 		_discardPileButton.Disabled = false;
 	}
 }

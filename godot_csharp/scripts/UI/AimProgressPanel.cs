@@ -10,6 +10,7 @@ public partial class AimProgressPanel : Control, IUiPanel
 	private Label _targetSizeLabel = null!;
 	private Label _progressLabel = null!;
 	private ProgressBar _sizeProgressBar = null!;
+	private string _tooltipText = "";
 
 	public void InitializePanel(Main main)
 	{
@@ -19,6 +20,7 @@ public partial class AimProgressPanel : Control, IUiPanel
 		_targetSizeLabel = GetNode<Label>("%TargetSizeLabel");
 		_progressLabel = GetNode<Label>("%ProgressLabel");
 		_sizeProgressBar = GetNode<ProgressBar>("%SizeProgressBar");
+		main.BindKeywordTooltip(this, () => _tooltipText);
 	}
 
 	public void Refresh(GameState state)
@@ -33,7 +35,7 @@ public partial class AimProgressPanel : Control, IUiPanel
 		_progressLabel.Text = $"进度 {displayPercentage:0.#}%";
 		_sizeProgressBar.MaxValue = Math.Max(1.0, state.TargetSize);
 		_sizeProgressBar.Value = Math.Clamp(state.TotalSize, 0.0, state.TargetSize);
-		TooltipText = $"当前 SIZE {Format(state.TotalSize)}\n目标 SIZE {Format(state.TargetSize)}";
+		_tooltipText = $"SIZE 目标\n当前 SIZE {Format(state.TotalSize)}。\n目标 SIZE {Format(state.TargetSize)}。";
 	}
 
 	private static string Format(double value)

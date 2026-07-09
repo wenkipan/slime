@@ -17,6 +17,7 @@ public partial class KeywordTooltipPanel : PanelContainer
 	private VBoxContainer _entriesColumn = null!;
 
 	public int GlossaryEntryCount => _entriesColumn?.GetChildCount() ?? 0;
+	public bool GlossaryColumnVisible => _glossaryColumn?.Visible ?? false;
 
 	public override void _Ready()
 	{
@@ -48,6 +49,7 @@ public partial class KeywordTooltipPanel : PanelContainer
 		}
 
 		var hasGlossary = parts.Entries.Count > 0;
+		_primaryColumn.CustomMinimumSize = new Vector2(hasGlossary ? UiTokens.Size.TooltipPrimaryWidth : UiTokens.Size.TooltipWidth, 0.0f);
 		_columnDivider.Visible = hasGlossary;
 		_glossaryColumn.Visible = hasGlossary;
 		UpdateMinimumSize();

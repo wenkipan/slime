@@ -570,6 +570,11 @@ public partial class Main : Control
 			Require(_keywordTooltipPanel.GlossaryEntryCount > 0, "词条提示面板没有生成右侧词条条目。");
 			HideKeywordTooltip(firstCard);
 
+			ShowKeywordTooltip(_endRoundButton, "结束回合\n不含词条的简单说明。");
+			Require(_keywordTooltipPanel.Visible, "简单悬停提示面板没有显示。");
+			Require(_keywordTooltipPanel.GlossaryEntryCount == 0 && !_keywordTooltipPanel.GlossaryColumnVisible, "简单悬停提示不应显示右侧词条栏。");
+			HideKeywordTooltip(_endRoundButton);
+
 			firstCard.GetNode<Button>("%ClickShield").EmitSignal(BaseButton.SignalName.Pressed);
 			if (_pendingCardInstanceId >= 0)
 			{

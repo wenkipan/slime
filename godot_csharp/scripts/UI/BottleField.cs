@@ -62,8 +62,7 @@ public partial class BottleField : Control, IUiPanel
 				ApplyPendingTargetGlow(button, pendingTargetIndex);
 			else if (isOrderedTargeting)
 				ApplyTargetCandidateGlow(button);
-			button.MouseEntered += () => _main.ShowKeywordTooltip(button, tooltip, true);
-			button.MouseExited += () => _main.HideKeywordTooltip(button);
+			_main.BindKeywordTooltip(button, tooltip, true);
 			button.Pressed += () => _main.OnSlimePressed(slimeId);
 			_slimeContainer.AddChild(button);
 		}

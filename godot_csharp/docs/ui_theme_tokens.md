@@ -70,7 +70,7 @@ Toggle the overlay with `F9` at runtime, or start with `--show-ui-grid`.
 | `Size.RewardChoice` | 232 x 148 | Reward choice button |
 | `Size.OverlayCard` | 288 x 400 | Card preview in deck overlay |
 | `Size.OverlayCardSlot` | 320 x 448 | Flow slot for preview cards |
-| `Size.TooltipWidth` | 384 | Simple/native tooltip text width |
+| `Size.TooltipWidth` | 384 | Simple single-column keyword tooltip text width |
 | `Size.TooltipPrimaryWidth` | 336 | Left card/slime description column in split keyword tooltip |
 | `Size.TooltipGlossaryWidth` | 304 | Right glossary entry column in split keyword tooltip |
 
@@ -101,7 +101,8 @@ The shared theme defines these variations:
 - `OverlayTitleLabel`, `OverlaySubtitleLabel`, `MutedLabel`, `GoldAmountLabel`
 - `PileCountLabel`, `EndRoundLabel`, `TooltipLabel`
 
-The split keyword tooltip is scene-driven:
+All hover help should use the keyword tooltip layer rather than Godot native
+`tooltip_text`. The split keyword tooltip is scene-driven:
 `res://scenes/ui/keyword_tooltip.tscn` owns the sticker-collage panel, and
 `res://scenes/ui/keyword_tooltip_entry.tscn` owns each right-column glossary
 entry.

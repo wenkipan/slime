@@ -8,6 +8,7 @@ public partial class TopActions : HBoxContainer, IUiPanel
 	private Label _goldAmountLabel = null!;
 	private TextureButton _deckButton = null!;
 	private TextureButton _settingsButton = null!;
+	private string _resourceSummaryTooltipText = "";
 
 	public void InitializePanel(Main main)
 	{
@@ -18,14 +19,19 @@ public partial class TopActions : HBoxContainer, IUiPanel
 		_settingsButton = GetNode<TextureButton>("%SettingsButton");
 
 		_deckButton.Pressed += () => _main.OpenDeckOverlay("run");
+		_settingsButton.Disabled = false;
+		_settingsButton.FocusMode = FocusModeEnum.None;
+		_settingsButton.MouseDefaultCursorShape = CursorShape.Arrow;
 		UiHoverAnimator.BindRightTilt(_resourceSummaryButton);
 		UiHoverAnimator.BindRightTilt(_deckButton);
-		UiHoverAnimator.BindRightTilt(_settingsButton, 45.0f);
+		_main.BindKeywordTooltip(_resourceSummaryButton, () => _resourceSummaryTooltipText);
+		_main.BindKeywordTooltip(_deckButton, "卡组\n查看当前卡组全部卡牌。");
+		_main.BindKeywordTooltip(_settingsButton, "设置\n入口预留。", false);
 	}
 
 	public void Refresh(GameState state)
 	{
 		_goldAmountLabel.Text = $"${state.Gold}";
-		_resourceSummaryButton.TooltipText = $"金币 {state.Gold}";
+		_resourceSummaryTooltipText = $"金币\n当前金币 {state.Gold}。";
 	}
 }
