@@ -233,13 +233,15 @@ public static class SelfTest
 			engine.State.StartingSlimeSizeBonus = 2.0;
 			engine.State.StartingSlimeStatuses["胃袋"] = 1;
 			var upgraded = engine.Content.CreateUpgradedVariant(engine.Content.Card("喂食"), 1, 1);
-			engine.State.RunDeckNames[0] = upgraded.Name;
+			Assert(upgraded.Name == "喂食[+1]", "升级卡标题没有使用累计升级次数");
+			Assert(Math.Abs(upgraded.NumberAt(1, 4.0) - 5.0) < 0.000001, "升级卡数字没有直接写入定义");
+			engine.State.RunDeckNames[0] = upgraded.SerializedName;
 			engine.State.DiscardPile.AddBottom(new CardInstance(engine.State.NextCardInstanceId++, upgraded));
 
 			var json = StableSnapshot.ToJson(engine.State);
 			imported.LoadState(StableSnapshot.Import(imported.Content, json));
 			Assert(StableSnapshot.Hash(engine.State) == StableSnapshot.Hash(imported.State), "快照导入后 hash 不一致");
-			Assert(imported.Content.TryCard(upgraded.Name) != null, "升级卡变体没有从快照名恢复");
+			Assert(imported.Content.TryCard(upgraded.SerializedName) != null, "升级卡变体没有从快照名恢复");
 			Assert(imported.State.StartingSlimeStatuses.GetValueOrDefault("胃袋") == 1, "初始史莱姆状态没有恢复");
 			Assert(imported.State.Slimes.Single().StatusCooldowns.GetValueOrDefault("光合作用") == 2, "状态冷却没有恢复");
 

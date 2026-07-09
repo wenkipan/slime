@@ -1,15 +1,24 @@
 using Godot;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using SlimeBottle.Runtime;
 
 	public partial class CardUI : Control
 	{
 		private const float RenderScale = 2.0f;
 		private const float RenderPadding = UiTokens.Size.CardRenderPadding;
+		private const float DescriptionTextX = 58.0f;
+		private const float DescriptionTextY = 322.0f;
+		private const float DescriptionLineHeight = 31.0f;
+		private const float DescriptionMarkerHeight = 32.0f;
+		private static readonly Regex NumberRegex = new(@"-?\d+(?:\.\d+)?", RegexOptions.Compiled);
 
 	[Signal] public delegate void CardHoveredEventHandler(CardUI card, bool isHovered);
 	[Signal] public delegate void CardButtonDownEventHandler(CardUI card);
 	[Signal] public delegate void CardButtonUpEventHandler(CardUI card);
 	[Signal] public delegate void CardPressedEventHandler(CardUI card);
+	[Signal] public delegate void UpgradeNumberHoveredEventHandler(CardUI card, int numberIndex, Control anchor);
 
 	private SubViewport _cardRenderViewport = null!;
 	private Control _cardRenderRoot = null!;
@@ -23,6 +32,7 @@ using SlimeBottle.Runtime;
 	private StyleBox? _normalPanelStyle;
 	private StyleBox? _handPanelStyle;
 	private Color _targetModulate = Colors.White;
+	private readonly List<Control> _upgradeNumberHitAreas = [];
 
 	public Vector2 TargetPosition { get; set; }
 	public float TargetRotation { get; set; }
@@ -114,14 +124,18 @@ using SlimeBottle.Runtime;
 		_clickShield.OffsetBottom = clampedHeight;
 	}
 
-	public void Setup(CardInstance card, bool isPending, bool disabled, string tooltipText, bool readOnly = false)
+	public void Setup(CardInstance card, bool isPending, bool disabled, string tooltipText, bool readOnly = false, IReadOnlyCollection<int>? upgradeableNumberIndices = null)
 	{
 		CardInstanceId = card.InstanceId;
 		HoverTooltipText = tooltipText;
 
 		_typeLabel.Text = Main.CardTypeName(card.Definition);
 		_nameLabel.Text = card.Name;
-		_descLabel.Text = card.Definition.Description;
+		var upgradeableNumbers = upgradeableNumberIndices == null
+			? new HashSet<int>()
+			: new HashSet<int>(upgradeableNumberIndices);
+		_descLabel.Text = FormatDescription(card, upgradeableNumbers);
+		RebuildUpgradeNumberHitAreas(card, upgradeableNumbers);
 
 		_isDisabled = disabled || readOnly;
 		_isReadOnly = readOnly;
@@ -130,6 +144,44 @@ using SlimeBottle.Runtime;
 		_clickShield.MouseDefaultCursorShape = disabled || readOnly ? CursorShape.Arrow : CursorShape.PointingHand;
 		_borderFlow.SetCardSeed(CardInstanceId, HandIndex);
 		ApplyVisualState(isPending, disabled);
+	}
+
+	private void RebuildUpgradeNumberHitAreas(CardInstance card, IReadOnlySet<int> upgradeableNumbers)
+	{
+		ClearUpgradeNumberHitAreas();
+		if (upgradeableNumbers.Count == 0)
+			return;
+
+		foreach (var marker in BuildNumberMarkerLayouts(card, upgradeableNumbers))
+		{
+			var hitArea = new Button
+			{
+				Name = $"UpgradeNumber{marker.NumberIndex}",
+				Position = marker.Rect.Position,
+				Size = marker.Rect.Size,
+				CustomMinimumSize = marker.Rect.Size,
+				Flat = true,
+				FocusMode = FocusModeEnum.None,
+				MouseDefaultCursorShape = CursorShape.PointingHand,
+				TooltipText = ""
+			};
+			ApplyTransparentButtonStyle(hitArea);
+			var numberIndex = marker.NumberIndex;
+			hitArea.MouseEntered += () => EmitSignal(SignalName.UpgradeNumberHovered, this, numberIndex, hitArea);
+			hitArea.Pressed += () => EmitSignal(SignalName.UpgradeNumberHovered, this, numberIndex, hitArea);
+			AddChild(hitArea);
+			_upgradeNumberHitAreas.Add(hitArea);
+		}
+	}
+
+	private void ClearUpgradeNumberHitAreas()
+	{
+		foreach (var hitArea in _upgradeNumberHitAreas)
+		{
+			if (GodotObject.IsInstanceValid(hitArea))
+				hitArea.QueueFree();
+		}
+		_upgradeNumberHitAreas.Clear();
 	}
 
 	public Vector2 AimOriginGlobalPosition()
@@ -159,6 +211,144 @@ using SlimeBottle.Runtime;
 		style.ShadowSize = UiTokens.Shadow.KeywordTooltipSize;
 		style.ShadowOffset = UiTokens.Shadow.KeywordTooltipOffset;
 		return style;
+	}
+
+	private static string FormatDescription(CardInstance card, IReadOnlySet<int> upgradeableNumbers)
+	{
+		var description = card.Definition.Description;
+		var matches = NumberRegex.Matches(description);
+		if (matches.Count == 0)
+			return EscapeBbcode(description);
+
+		var builder = new StringBuilder();
+		var cursor = 0;
+		for (var i = 0; i < matches.Count; i++)
+		{
+			var match = matches[i];
+			builder.Append(EscapeBbcode(description[cursor..match.Index]));
+			var fallback = double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+				? parsed
+				: 0.0;
+			var text = FormatNumber(card.NumberAt(i, fallback));
+			if (upgradeableNumbers.Contains(i))
+				builder.Append("[color=#21a85f][u]").Append(text).Append("[/u][/color]");
+			else
+				builder.Append(EscapeBbcode(text));
+			cursor = match.Index + match.Length;
+		}
+		builder.Append(EscapeBbcode(description[cursor..]));
+		return builder.ToString();
+	}
+
+	private List<(int NumberIndex, Rect2 Rect)> BuildNumberMarkerLayouts(CardInstance card, IReadOnlySet<int> upgradeableNumbers)
+	{
+		var description = card.Definition.Description;
+		var matches = NumberRegex.Matches(description);
+		var result = new List<(int NumberIndex, Rect2 Rect)>();
+		if (matches.Count == 0)
+			return result;
+
+		var x = 0.0f;
+		var y = 0.0f;
+		var cursor = 0;
+		var maxWidth = Math.Max(80.0f, Size.X - DescriptionTextX * 2.0f);
+
+		for (var i = 0; i < matches.Count; i++)
+		{
+			var match = matches[i];
+			AdvanceText(description[cursor..match.Index], maxWidth, ref x, ref y);
+
+			var fallback = double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+				? parsed
+				: 0.0;
+			var text = FormatNumber(card.NumberAt(i, fallback));
+			var width = Math.Max(24.0f, MeasureText(text));
+			if (x > 0.0f && x + width > maxWidth)
+			{
+				x = 0.0f;
+				y += DescriptionLineHeight;
+			}
+
+			if (upgradeableNumbers.Contains(i))
+			{
+				var rect = new Rect2(
+					new Vector2(DescriptionTextX + x - 6.0f, DescriptionTextY + y - 2.0f),
+					new Vector2(width + 12.0f, DescriptionMarkerHeight)
+				);
+				result.Add((i, rect));
+			}
+
+			x += width;
+			cursor = match.Index + match.Length;
+		}
+
+		return result;
+	}
+
+	private static void AdvanceText(string text, float maxWidth, ref float x, ref float y)
+	{
+		foreach (var character in text)
+		{
+			if (character == '\n')
+			{
+				x = 0.0f;
+				y += DescriptionLineHeight;
+				continue;
+			}
+
+			var width = CharacterWidth(character);
+			if (x > 0.0f && x + width > maxWidth)
+			{
+				x = 0.0f;
+				y += DescriptionLineHeight;
+			}
+			x += width;
+		}
+	}
+
+	private static float MeasureText(string text)
+	{
+		var width = 0.0f;
+		foreach (var character in text)
+			width += CharacterWidth(character);
+		return width;
+	}
+
+	private static float CharacterWidth(char character)
+	{
+		if (char.IsDigit(character))
+			return 13.0f;
+		if (character is '.' or '-' or '+')
+			return 8.0f;
+		if (character <= 127)
+			return 12.0f;
+		return 24.0f;
+	}
+
+	private static void ApplyTransparentButtonStyle(Button button)
+	{
+		var style = new StyleBoxFlat
+		{
+			BgColor = new Color(0.0f, 0.0f, 0.0f, 0.0f),
+			DrawCenter = false
+		};
+		button.AddThemeStyleboxOverride("normal", style);
+		button.AddThemeStyleboxOverride("pressed", style);
+		button.AddThemeStyleboxOverride("hover", style);
+		button.AddThemeStyleboxOverride("disabled", style);
+		button.AddThemeStyleboxOverride("focus", style);
+	}
+
+	private static string EscapeBbcode(string text)
+	{
+		return text.Replace("[", "[lb]", StringComparison.Ordinal).Replace("]", "[rb]", StringComparison.Ordinal);
+	}
+
+	private static string FormatNumber(double value)
+	{
+		return Math.Abs(value % 1.0) < 0.000001
+			? ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
+			: value.ToString("0.##", CultureInfo.InvariantCulture);
 	}
 
 	private void RefreshRenderLayout()

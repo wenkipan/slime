@@ -279,6 +279,7 @@ public partial class GameEngine : Node
 				EmitSignal(SignalName.StateChanged);
 				return true;
 			case RewardKind.UpgradeCard:
+				choice = ResolveUpgradeChoice(choice);
 				if (!ChooseUpgradeReward(choice))
 					return false;
 				AdvanceRewardEvent();
@@ -358,6 +359,25 @@ public partial class GameEngine : Node
 		State.RewardChoices.Clear();
 		State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.Skip, Label = "跳过" });
 		return ChooseReward(0);
+	}
+
+	public bool ChooseCardUpgrade(int deckIndex, int numberIndex, int delta)
+	{
+		if (!State.AwaitingReward || State.RewardStage != "upgrade")
+			return false;
+
+		var choice = ResolveUpgradeChoice(new RewardChoice
+		{
+			Kind = RewardKind.UpgradeCard,
+			DeckIndex = deckIndex,
+			NumberIndex = numberIndex,
+			Delta = delta,
+			Tag = State.RewardContextTag
+		});
+		if (!ChooseUpgradeReward(choice))
+			return false;
+		AdvanceRewardEvent();
+		return true;
 	}
 
 	public bool BackReward()
@@ -1156,7 +1176,7 @@ public partial class GameEngine : Node
 
 	private List<RewardChoice> GenerateUpgradeChoices(string tag)
 	{
-		var candidates = UpgradeCandidates(tag);
+		var candidates = UpgradeCardCandidates(tag);
 		var choices = new List<RewardChoice>();
 		while (choices.Count < 3 && candidates.Count > 0)
 		{
@@ -1170,6 +1190,11 @@ public partial class GameEngine : Node
 
 	private List<RewardChoice> UpgradeCandidates(string tag)
 	{
+		return UpgradeCardCandidates(tag);
+	}
+
+	private List<RewardChoice> UpgradeCardCandidates(string tag)
+	{
 		var result = new List<RewardChoice>();
 		for (var i = 0; i < State.RunDeckNames.Count; i++)
 		{
@@ -1178,37 +1203,25 @@ public partial class GameEngine : Node
 				continue;
 			if (tag != "" && !definition.HasTag(tag))
 				continue;
-			foreach (var numberIndex in SupportedUpgradeNumberIndices(definition))
+			var supportedNumbers = SupportedUpgradeNumberIndices(definition);
+			if (supportedNumbers.Count == 0)
+				continue;
+
+			result.Add(new RewardChoice
 			{
-				result.Add(new RewardChoice
-				{
-					Kind = RewardKind.UpgradeCard,
-					Label = $"升级 {definition.Name} 的数字 {numberIndex + 1} (+1)",
-					Card = definition,
-					DeckIndex = i,
-					NumberIndex = numberIndex,
-					Delta = 1,
-					Tag = tag
-				});
-				if (definition.NumberAt(numberIndex, 0.0) > 0.0)
-				{
-					result.Add(new RewardChoice
-					{
-						Kind = RewardKind.UpgradeCard,
-						Label = $"升级 {definition.Name} 的数字 {numberIndex + 1} (-1)",
-						Card = definition,
-						DeckIndex = i,
-						NumberIndex = numberIndex,
-						Delta = -1,
-						Tag = tag
-					});
-				}
-			}
+				Kind = RewardKind.UpgradeCard,
+				Label = $"升级 {definition.Name}",
+				Card = definition,
+				DeckIndex = i,
+				NumberIndex = -1,
+				Delta = 1,
+				Tag = tag
+			});
 		}
 		return result;
 	}
 
-	private static IEnumerable<int> SupportedUpgradeNumberIndices(CardDefinition definition)
+	public static IReadOnlyList<int> SupportedUpgradeNumberIndices(CardDefinition definition)
 	{
 		var count = definition.NumberOverrides.Count;
 		int[] raw = definition.Id switch
@@ -1252,7 +1265,32 @@ public partial class GameEngine : Node
 			"基因链反应" => count > 2 ? [1, 2] : Enumerable.Range(0, count).ToArray(),
 			_ => []
 		};
-		return raw.Where(index => definition.NumberOverrides.ContainsKey(index));
+		return raw.Where(index => definition.NumberOverrides.ContainsKey(index)).ToList();
+	}
+
+	private RewardChoice ResolveUpgradeChoice(RewardChoice choice)
+	{
+		if (choice.NumberIndex >= 0)
+			return choice;
+		if (choice.DeckIndex < 0 || choice.DeckIndex >= State.RunDeckNames.Count)
+			return choice;
+
+		var source = Content.TryCard(State.RunDeckNames[choice.DeckIndex]);
+		if (source == null)
+			return choice;
+
+		var numberIndex = SupportedUpgradeNumberIndices(source).FirstOrDefault(-1);
+		return new RewardChoice
+		{
+			Kind = RewardKind.UpgradeCard,
+			Label = choice.Label,
+			Description = choice.Description,
+			Tag = choice.Tag,
+			Card = source,
+			DeckIndex = choice.DeckIndex,
+			NumberIndex = numberIndex,
+			Delta = choice.Delta == 0 ? 1 : choice.Delta
+		};
 	}
 
 	private bool ChooseUpgradeReward(RewardChoice choice)
@@ -1262,8 +1300,12 @@ public partial class GameEngine : Node
 		var source = Content.TryCard(State.RunDeckNames[choice.DeckIndex]);
 		if (source == null)
 			return false;
+		if (!SupportedUpgradeNumberIndices(source).Contains(choice.NumberIndex))
+			return false;
+		if (choice.Delta < 0 && source.NumberAt(choice.NumberIndex, 0.0) <= 0.0)
+			return false;
 		var upgraded = Content.CreateUpgradedVariant(source, choice.NumberIndex, choice.Delta);
-		State.RunDeckNames[choice.DeckIndex] = upgraded.Name;
+		State.RunDeckNames[choice.DeckIndex] = upgraded.SerializedName;
 		Log($"升级卡牌：{source.Name} -> {upgraded.Name}。");
 		return true;
 	}
@@ -1271,7 +1313,11 @@ public partial class GameEngine : Node
 	private List<RewardChoice> GenerateRemoveChoices()
 	{
 		return State.RunDeckNames
-			.Select((name, index) => new RewardChoice { Kind = RewardKind.RemoveCard, Label = $"移除 {name}", Card = Content.TryCard(name), DeckIndex = index })
+			.Select((name, index) =>
+			{
+				var card = Content.TryCard(name);
+				return new RewardChoice { Kind = RewardKind.RemoveCard, Label = $"移除 {card?.Name ?? name}", Card = card, DeckIndex = index };
+			})
 			.ToList();
 	}
 
@@ -1336,7 +1382,11 @@ public partial class GameEngine : Node
 	{
 		var price = ShopRemovePrice();
 		return State.RunDeckNames
-			.Select((name, index) => new RewardChoice { Kind = RewardKind.ShopRemoveCard, Label = $"移除 {name} - {price} 金币", Card = Content.TryCard(name), DeckIndex = index, Price = price })
+			.Select((name, index) =>
+			{
+				var card = Content.TryCard(name);
+				return new RewardChoice { Kind = RewardKind.ShopRemoveCard, Label = $"移除 {card?.Name ?? name} - {price} 金币", Card = card, DeckIndex = index, Price = price };
+			})
 			.ToList();
 	}
 

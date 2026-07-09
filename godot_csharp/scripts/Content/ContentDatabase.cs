@@ -101,6 +101,7 @@ public sealed class ContentDatabase
 			{
 				Id = name,
 				DisplayName = name,
+				StorageName = name,
 				Description = description,
 				Rarity = string.IsNullOrWhiteSpace(rarity) ? "普通" : rarity,
 				Archetype = tags.FirstOrDefault() ?? "",
@@ -151,6 +152,7 @@ public sealed class ContentDatabase
 		{
 			Id = name,
 			DisplayName = name,
+			StorageName = name,
 			Description = description,
 			Rarity = "负面",
 			Archetype = "负面",
@@ -168,9 +170,15 @@ public sealed class ContentDatabase
 		var current = source.NumberAt(numberIndex, 0.0);
 		var next = Math.Max(0.0, current + delta);
 		var actualDelta = next - current;
-		var sign = actualDelta >= 0 ? $"+{actualDelta:0.##}" : actualDelta.ToString("0.##");
-		var displayName = $"{source.Name}[{numberIndex + 1}{sign}]";
-		var variant = source.CloneVariant(displayName, numberIndex, actualDelta);
+		if (Math.Abs(actualDelta) < 0.000001)
+			return source;
+
+		var upgradeCount = Math.Max(0, source.UpgradeCount) + 1;
+		var displayName = $"{source.Id}[+{upgradeCount}]";
+		var variant = source.CloneVariant(displayName, "", upgradeCount);
+		variant.NumberOverrides[numberIndex] = next;
+		variant.StorageName = BuildUpgradedStorageName(variant);
+		Cards[variant.SerializedName] = variant;
 		Cards[displayName] = variant;
 		return variant;
 	}
@@ -178,6 +186,9 @@ public sealed class ContentDatabase
 	private bool TryRebuildUpgradedVariant(string name, out CardDefinition? definition)
 	{
 		definition = null;
+		if (TryRebuildDetailedUpgradedVariant(name, out definition))
+			return true;
+
 		var firstBracket = name.IndexOf('[', StringComparison.Ordinal);
 		if (firstBracket <= 0)
 			return false;
@@ -201,8 +212,58 @@ public sealed class ContentDatabase
 		}
 
 		definition = current;
+		current.StorageName = name;
 		Cards[name] = definition;
 		return true;
+	}
+
+	private bool TryRebuildDetailedUpgradedVariant(string name, out CardDefinition? definition)
+	{
+		definition = null;
+		var match = Regex.Match(name, @"^(.+)\[\+(\d+)\]\{([^}]*)\}$");
+		if (!match.Success)
+			return false;
+
+		var baseName = match.Groups[1].Value;
+		if (!Cards.TryGetValue(baseName, out var source))
+			return false;
+
+		var upgradeCount = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+		var displayName = $"{source.Id}[+{upgradeCount}]";
+		var variant = source.CloneVariant(displayName, name, upgradeCount);
+		var payload = match.Groups[3].Value;
+		if (!string.IsNullOrWhiteSpace(payload))
+		{
+			foreach (var piece in payload.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				var valueMatch = Regex.Match(piece, @"^(\d+)=(-?\d+(?:\.\d+)?)$");
+				if (!valueMatch.Success)
+					return false;
+				var numberIndex = int.Parse(valueMatch.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
+				var value = double.Parse(valueMatch.Groups[2].Value, CultureInfo.InvariantCulture);
+				if (numberIndex < 0)
+					return false;
+				variant.NumberOverrides[numberIndex] = value;
+			}
+		}
+
+		definition = variant;
+		Cards[name] = variant;
+		Cards[displayName] = variant;
+		return true;
+	}
+
+	private string BuildUpgradedStorageName(CardDefinition variant)
+	{
+		if (!Cards.TryGetValue(variant.Id, out var source))
+			return variant.Name;
+
+		var changes = variant.NumberOverrides
+			.OrderBy(entry => entry.Key)
+			.Where(entry => Math.Abs(entry.Value - source.NumberAt(entry.Key, entry.Value)) > 0.000001)
+			.Select(entry => $"{entry.Key + 1}={FormatNumber(entry.Value)}")
+			.ToList();
+		return $"{variant.Id}[+{variant.UpgradeCount}]{{{string.Join(";", changes)}}}";
 	}
 
 	private static void PopulateNumbers(CardDefinition definition)
@@ -213,6 +274,13 @@ public sealed class ContentDatabase
 			if (double.TryParse(matches[i].Value, out var value))
 				definition.NumberOverrides[i] = value;
 		}
+	}
+
+	private static string FormatNumber(double value)
+	{
+		return Math.Abs(value % 1.0) < 0.000001
+			? ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
+			: value.ToString("0.######", CultureInfo.InvariantCulture);
 	}
 
 	private static List<string[]> LoadRows(string godotPath)

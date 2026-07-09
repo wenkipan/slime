@@ -179,7 +179,7 @@ public static class StableSnapshot
 	{
 		return new SortedDictionary<string, object?>(StringComparer.Ordinal)
 		{
-			["card"] = choice.Card?.Name ?? "",
+			["card"] = choice.Card?.SerializedName ?? "",
 			["amount"] = choice.Amount,
 			["deck_index"] = choice.DeckIndex,
 			["delta"] = choice.Delta,

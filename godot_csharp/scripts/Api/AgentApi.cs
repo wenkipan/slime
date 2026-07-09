@@ -4,13 +4,17 @@ using SlimeBottle.Data;
 using SlimeBottle.Flow;
 using SlimeBottle.Runtime;
 using SlimeBottle.Serialization;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SlimeBottle.Api;
 
 public sealed class AgentApi
 {
 	public const string Marker = "SLIME_API_JSON ";
+	private static readonly Regex NumberRegex = new(@"-?\d+(?:\.\d+)?", RegexOptions.Compiled);
 
 	private readonly Func<GameEngine> _engineFactory;
 	private readonly string[] _args;
@@ -469,10 +473,10 @@ public sealed class AgentApi
 			["current_battle_index"] = state.CurrentBattleIndex,
 			["current_round"] = state.CurrentRound,
 			["deck_count"] = state.DrawPile.Count,
-			["discard"] = state.DiscardPile.Names(),
+			["discard"] = state.DiscardPile.Cards.Select(card => card.Name).ToList(),
 			["discard_count"] = state.DiscardPile.Count,
-			["draw"] = state.DrawPile.Names(),
-			["exhaust"] = state.ExhaustPile.Names(),
+			["draw"] = state.DrawPile.Cards.Select(card => card.Name).ToList(),
+			["exhaust"] = state.ExhaustPile.Cards.Select(card => card.Name).ToList(),
 			["game_over"] = state.GameOver,
 			["gold"] = state.Gold,
 			["hand"] = state.Hand.Cards.Select((card, index) => PublicCard(card.Definition, state.PlaysThisRound >= state.MaxPlaysThisRound, index)).ToList(),
@@ -486,7 +490,7 @@ public sealed class AgentApi
 			["reward_events_remaining"] = state.RewardEventsRemaining,
 			["reward_stage"] = state.RewardStage,
 			["round_hazards"] = state.RoundHazards.ToList(),
-			["run_deck"] = state.RunDeckNames.ToList(),
+			["run_deck"] = state.RunDeckNames.Select(name => _engine.Content.TryCard(name)?.Name ?? name).ToList(),
 			["score"] = EvaluateCurrentState(),
 			["selected_slime_id"] = state.SelectedSlimeId,
 			["skip_status_next"] = state.SkipStatusNext,
@@ -544,7 +548,7 @@ public sealed class AgentApi
 		{
 			["index"] = index,
 			["name"] = card.Name,
-			["description"] = card.Description,
+			["description"] = PublicCardDescription(card),
 			["target_mode"] = TargetModeName(card.TargetMode),
 			["family"] = card.Archetype,
 			["rarity"] = card.Rarity,
@@ -552,6 +556,35 @@ public sealed class AgentApi
 			["exhaust"] = card.Exhausts,
 			["disabled"] = disabled
 		};
+	}
+
+	private static string PublicCardDescription(CardDefinition card)
+	{
+		var matches = NumberRegex.Matches(card.Description);
+		if (matches.Count == 0)
+			return card.Description;
+
+		var builder = new StringBuilder();
+		var cursor = 0;
+		for (var i = 0; i < matches.Count; i++)
+		{
+			var match = matches[i];
+			builder.Append(card.Description[cursor..match.Index]);
+			var fallback = double.TryParse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+				? parsed
+				: 0.0;
+			builder.Append(FormatNumber(card.NumberAt(i, fallback)));
+			cursor = match.Index + match.Length;
+		}
+		builder.Append(card.Description[cursor..]);
+		return builder.ToString();
+	}
+
+	private static string FormatNumber(double value)
+	{
+		return Math.Abs(value % 1.0) < 0.000001
+			? ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
+			: value.ToString("0.##", CultureInfo.InvariantCulture);
 	}
 
 	private static SortedDictionary<string, object?> PublicSlime(SlimeState slime)

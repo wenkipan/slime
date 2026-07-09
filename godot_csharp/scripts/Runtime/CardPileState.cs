@@ -45,7 +45,7 @@ public sealed class CardPileState
 
 	public List<string> Names()
 	{
-		return Cards.Select(card => card.Name).ToList();
+		return Cards.Select(card => card.SerializedName).ToList();
 	}
 
 	public List<CardInstance> RemoveWhere(Func<CardInstance, bool> predicate)

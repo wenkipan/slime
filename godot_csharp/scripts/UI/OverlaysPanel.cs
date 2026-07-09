@@ -2,12 +2,19 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SlimeBottle.Flow;
 using SlimeBottle.Runtime;
 
 public partial class OverlaysPanel : Control, IUiPanel
 {
 	private static readonly Vector2 OverlayCardSize = UiTokens.Size.OverlayCard;
 	private static readonly Vector2 OverlayCardSlotSize = UiTokens.Size.OverlayCardSlot;
+	private static readonly Vector2 UpgradeCandidateCardSize = UiTokens.Size.OverlayCard;
+	private static readonly Vector2 UpgradeCandidateSlotSize = UiTokens.Size.OverlayCardSlot;
+	private static readonly Vector2 UpgradeSelectedCardSize = new(356.0f, 492.0f);
+	private static readonly Vector2 UpgradeSelectedSlotSize = new(420.0f, 548.0f);
+	private static readonly Vector2 UpgradeDimmedCardSize = new(232.0f, 322.0f);
+	private static readonly Vector2 UpgradeDimmedSlotSize = new(260.0f, 368.0f);
 
 	[Export] public PackedScene RewardChoiceButtonScene { get; set; } = null!;
 	[Export] public PackedScene CardScene { get; set; } = null!;
@@ -27,7 +34,12 @@ public partial class OverlaysPanel : Control, IUiPanel
 	private Label _deckOverlaySubtitle = null!;
 	private HFlowContainer _deckOverlayCards = null!;
 	private Button _deckCloseButton = null!;
+	private HBoxContainer _upgradeDeltaPopup = null!;
+	private Button _upgradePlusButton = null!;
+	private Button _upgradeMinusButton = null!;
 	private Tween? _deckOpenTween;
+	private int _selectedUpgradeDeckIndex = -1;
+	private int _hoveredUpgradeNumberIndex = -1;
 
 	public Control RewardOverlay => _rewardOverlay;
 	public CanvasLayer DeckOverlay => _deckOverlay;
@@ -54,14 +66,17 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_deckOverlaySubtitle = GetNode<Label>("%DeckOverlaySubtitle");
 		_deckOverlayCards = GetNode<HFlowContainer>("%DeckOverlayCards");
 		_deckCloseButton = GetNode<Button>("%DeckOverlayCloseButton");
+		BuildUpgradeDeltaPopup();
 
 		_rewardBackButton.Pressed += () =>
 		{
+			ResetUpgradeSelection();
 			_main.Engine?.BackReward();
 			_main.RefreshUi();
 		};
 		_rewardSkipButton.Pressed += () =>
 		{
+			ResetUpgradeSelection();
 			_main.Engine?.SkipReward();
 			_main.RefreshUi();
 		};
@@ -104,6 +119,13 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_rewardSkipButton.Text = state.RewardStage == "upgrade" ? "跳过升级包" : "跳过卡牌包";
 		_rewardSkipButton.Disabled = state.GameOver;
 
+		if (state.RewardStage == "upgrade")
+		{
+			RefreshUpgradeChoices(state);
+			return;
+		}
+
+		ResetUpgradeSelection();
 		for (var i = 0; i < state.RewardChoices.Count; i++)
 		{
 			var choice = state.RewardChoices[i];
@@ -119,6 +141,165 @@ public partial class OverlaysPanel : Control, IUiPanel
 			};
 			_rewardOverlayChoices.AddChild(button);
 		}
+	}
+
+	private void RefreshUpgradeChoices(GameState state)
+	{
+		HideUpgradeDeltaPopup();
+		var choices = state.RewardChoices
+			.Where(choice => choice.Kind == RewardKind.UpgradeCard && choice.Card != null)
+			.ToList();
+		if (_selectedUpgradeDeckIndex >= 0 && choices.All(choice => choice.DeckIndex != _selectedUpgradeDeckIndex))
+			ResetUpgradeSelection();
+
+		for (var i = 0; i < choices.Count; i++)
+			AddUpgradeCardChoice(choices[i], i, state.GameOver);
+	}
+
+	private void AddUpgradeCardChoice(RewardChoice choice, int index, bool disabled)
+	{
+		if (choice.Card == null)
+			return;
+
+		var hasSelection = _selectedUpgradeDeckIndex >= 0;
+		var selected = choice.DeckIndex == _selectedUpgradeDeckIndex;
+		var slotSize = selected
+			? UpgradeSelectedSlotSize
+			: hasSelection ? UpgradeDimmedSlotSize : UpgradeCandidateSlotSize;
+		var cardSize = selected
+			? UpgradeSelectedCardSize
+			: hasSelection ? UpgradeDimmedCardSize : UpgradeCandidateCardSize;
+
+		var slot = new Control
+		{
+			CustomMinimumSize = slotSize,
+			MouseFilter = MouseFilterEnum.Pass
+		};
+		_rewardOverlayChoices.AddChild(slot);
+
+		var cardNode = CardScene.Instantiate<CardUI>();
+		cardNode.CustomMinimumSize = cardSize;
+		cardNode.Size = cardSize;
+		cardNode.HandIndex = index;
+		slot.AddChild(cardNode);
+
+		var cardPosition = (slotSize - cardSize) * 0.5f;
+		cardNode.SetLayoutTarget(cardPosition, 0.0f, Vector2.One);
+		var card = new CardInstance(-200_000 - choice.DeckIndex, choice.Card);
+		var upgradeableNumbers = selected
+			? GameEngine.SupportedUpgradeNumberIndices(choice.Card)
+			: Array.Empty<int>();
+		cardNode.Setup(card, false, disabled, "", false, upgradeableNumbers);
+		cardNode.CardPressed += _ =>
+		{
+			if (disabled)
+				return;
+			_selectedUpgradeDeckIndex = choice.DeckIndex;
+			_hoveredUpgradeNumberIndex = -1;
+			var currentState = _main.Engine?.State;
+			if (currentState != null)
+				RefreshRewardOverlay(currentState);
+		};
+		if (selected)
+			cardNode.UpgradeNumberHovered += OnUpgradeNumberHovered;
+	}
+
+	private void BuildUpgradeDeltaPopup()
+	{
+		_upgradeDeltaPopup = new HBoxContainer
+		{
+			Name = "UpgradeDeltaPopup",
+			Visible = false,
+			ZIndex = 100,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_upgradeDeltaPopup.AddThemeConstantOverride("separation", UiTokens.Space.Xs);
+
+		_upgradePlusButton = BuildUpgradeDeltaButton("+1");
+		_upgradeMinusButton = BuildUpgradeDeltaButton("-1");
+		_upgradePlusButton.Pressed += () => ApplyUpgradeDelta(1);
+		_upgradeMinusButton.Pressed += () => ApplyUpgradeDelta(-1);
+		_upgradeDeltaPopup.AddChild(_upgradePlusButton);
+		_upgradeDeltaPopup.AddChild(_upgradeMinusButton);
+		_rewardOverlay.AddChild(_upgradeDeltaPopup);
+	}
+
+	private static Button BuildUpgradeDeltaButton(string text)
+	{
+		return new Button
+		{
+			Text = text,
+			CustomMinimumSize = new Vector2(52.0f, 40.0f),
+			FocusMode = FocusModeEnum.None,
+			ThemeTypeVariation = UiTokens.ThemeType.OverlayButton,
+			MouseDefaultCursorShape = CursorShape.PointingHand
+		};
+	}
+
+	private void OnUpgradeNumberHovered(CardUI card, int numberIndex, Control anchor)
+	{
+		_hoveredUpgradeNumberIndex = numberIndex;
+		ShowUpgradeDeltaPopup(anchor);
+	}
+
+	private void ShowUpgradeDeltaPopup(Control anchor)
+	{
+		var engine = _main.Engine;
+		if (engine == null || _selectedUpgradeDeckIndex < 0 || _hoveredUpgradeNumberIndex < 0)
+			return;
+		if (_selectedUpgradeDeckIndex >= engine.State.RunDeckNames.Count)
+			return;
+
+		var definition = engine.Content.TryCard(engine.State.RunDeckNames[_selectedUpgradeDeckIndex]);
+		if (definition == null)
+			return;
+
+		var current = definition.NumberAt(_hoveredUpgradeNumberIndex, 0.0);
+		_upgradePlusButton.Disabled = engine.State.GameOver;
+		_upgradeMinusButton.Disabled = engine.State.GameOver || current <= 0.0;
+		_upgradeDeltaPopup.Visible = true;
+		var popupSize = _upgradeDeltaPopup.GetCombinedMinimumSize();
+		_upgradeDeltaPopup.Size = popupSize;
+
+		var anchorRect = anchor.GetGlobalRect();
+		var viewportSize = GetViewportRect().Size;
+		var x = anchorRect.End.X + UiTokens.Space.Xs;
+		if (x + popupSize.X > viewportSize.X - UiTokens.Space.Sm)
+			x = anchorRect.Position.X - popupSize.X - UiTokens.Space.Xs;
+		x = Mathf.Clamp(x, UiTokens.Space.Sm, Math.Max(UiTokens.Space.Sm, viewportSize.X - popupSize.X - UiTokens.Space.Sm));
+		var y = anchorRect.Position.Y + (anchorRect.Size.Y - popupSize.Y) * 0.5f;
+		y = Mathf.Clamp(y, UiTokens.Space.Sm, Math.Max(UiTokens.Space.Sm, viewportSize.Y - popupSize.Y - UiTokens.Space.Sm));
+
+		var localPosition = _rewardOverlay.GetGlobalTransformWithCanvas().AffineInverse() * new Vector2(Mathf.Round(x), Mathf.Round(y));
+		_upgradeDeltaPopup.Position = localPosition;
+	}
+
+	private void ApplyUpgradeDelta(int delta)
+	{
+		if (_selectedUpgradeDeckIndex < 0 || _hoveredUpgradeNumberIndex < 0)
+			return;
+		var engine = _main.Engine;
+		if (engine == null)
+			return;
+
+		if (engine.ChooseCardUpgrade(_selectedUpgradeDeckIndex, _hoveredUpgradeNumberIndex, delta))
+		{
+			ResetUpgradeSelection();
+			_main.RefreshUi();
+		}
+	}
+
+	private void ResetUpgradeSelection()
+	{
+		_selectedUpgradeDeckIndex = -1;
+		_hoveredUpgradeNumberIndex = -1;
+		HideUpgradeDeltaPopup();
+	}
+
+	private void HideUpgradeDeltaPopup()
+	{
+		if (_upgradeDeltaPopup != null)
+			_upgradeDeltaPopup.Visible = false;
 	}
 
 	public void RefreshDeckOverlay(GameState state)

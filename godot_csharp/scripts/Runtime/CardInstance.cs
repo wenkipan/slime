@@ -15,6 +15,7 @@ public sealed class CardInstance
 	public Dictionary<int, double> NumberOverrides { get; } = new();
 
 	public string Name => Definition.Name;
+	public string SerializedName => Definition.SerializedName;
 	public string BaseName => Definition.Id;
 	public bool Exhausts => Definition.Exhausts;
 
