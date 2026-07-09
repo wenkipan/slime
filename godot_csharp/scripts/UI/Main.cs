@@ -607,12 +607,66 @@ public partial class Main : Control
 
 			_endRoundButton.EmitSignal(BaseButton.SignalName.Pressed);
 			Require(engine.State.CurrentRound >= 1, "结束回合按钮 pressed 信号没有进入回合流程。");
+
+			RequireRewardOverlayUsesEventIconsAndCards(engine);
 			return true;
 		}
 		catch (Exception ex)
 		{
 			GD.PushError(ex.ToString());
 			return false;
+		}
+	}
+
+	private void RequireRewardOverlayUsesEventIconsAndCards(GameEngine engine)
+	{
+		var choicesRoot = _overlaysPanel.GetNode<HFlowContainer>("%RewardOverlayChoices");
+
+		engine.State.AwaitingReward = true;
+		engine.State.RewardStage = "type";
+		engine.State.RewardChoices.Clear();
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.GainPack, Label = "测试卡牌包" });
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.Gold, Label = "测试金币", Gold = 8 });
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.RandomEvent, Label = "测试随机事件" });
+		RefreshUi();
+		Require(_overlaysPanel.RewardOverlay.Visible, "奖励事件弹层没有显示。");
+		Require(DescendantsOfType<TextureButton>(choicesRoot).Count() >= 3, "奖励事件没有使用图片按钮。");
+
+		engine.State.RewardStage = "gain";
+		engine.State.RewardChoices.Clear();
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.GainCard, Label = "获得卡牌：甘露", Card = engine.Content.Card("甘露") });
+		RefreshUi();
+		Require(DescendantsOfType<CardUI>(choicesRoot).Any(), "卡牌包奖励没有渲染 CardUI。");
+
+		engine.State.RewardStage = "shop";
+		engine.State.Gold = 100;
+		engine.State.RewardChoices.Clear();
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.ShopCard, Label = "分裂 - 9 金币", Card = engine.Content.Card("分裂"), Price = 9 });
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.ShopRefresh, Label = "刷新商品 - 4 金币", Price = 4 });
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.ShopLeave, Label = "离开商店" });
+		RefreshUi();
+		Require(DescendantsOfType<CardUI>(choicesRoot).Any(), "商店没有渲染真实卡牌。");
+		Require(DescendantsOfType<TextureButton>(choicesRoot).Count() >= 2, "商店刷新/离开没有使用图标按钮。");
+
+		engine.State.RewardStage = "slime_upgrade";
+		engine.State.RewardChoices.Clear();
+		engine.State.RewardChoices.Add(new RewardChoice { Kind = RewardKind.SlimeUpgrade, Label = "初始状态：胃袋", UpgradeKind = "status", Status = "胃袋", Amount = 1 });
+		RefreshUi();
+		Require(choicesRoot.GetChildren().OfType<Button>().Any(button => button.GetThemeStylebox("normal") is StyleBoxFlat { BorderWidthTop: >= 4, ShadowSize: > 0 }), "初始史莱姆升级没有使用 tooltip 风格背板。");
+
+		engine.State.AwaitingReward = false;
+		engine.State.RewardChoices.Clear();
+		RefreshUi();
+	}
+
+	private static IEnumerable<T> DescendantsOfType<T>(Node root) where T : Node
+	{
+		foreach (var child in root.GetChildren())
+		{
+			if (child is T match)
+				yield return match;
+			foreach (var descendant in DescendantsOfType<T>(child))
+				yield return descendant;
 		}
 	}
 

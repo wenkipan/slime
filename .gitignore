@@ -3,3 +3,4 @@
 .cdoex
 *.import
 .agents/
+tmp/

@@ -7,6 +7,14 @@ using SlimeBottle.Runtime;
 
 public partial class OverlaysPanel : Control, IUiPanel
 {
+	private const string EventIconBasePath = "res://assets/events/";
+
+	private static readonly Vector2 EventChoiceSlotSize = new(232.0f, 248.0f);
+	private static readonly Vector2 EventIconButtonSize = new(184.0f, 184.0f);
+	private static readonly Vector2 ServiceChoiceSlotSize = new(200.0f, 240.0f);
+	private static readonly Vector2 ServiceIconButtonSize = new(144.0f, 144.0f);
+	private static readonly Vector2 RewardCardStackSlotSize = new(320.0f, 500.0f);
+	private static readonly Vector2 SlimeUpgradeBoardSize = new(272.0f, 176.0f);
 	private static readonly Vector2 OverlayCardSize = UiTokens.Size.OverlayCard;
 	private static readonly Vector2 OverlayCardSlotSize = UiTokens.Size.OverlayCardSlot;
 	private static readonly Vector2 UpgradeCandidateCardSize = UiTokens.Size.OverlayCard;
@@ -20,7 +28,10 @@ public partial class OverlaysPanel : Control, IUiPanel
 	[Export] public PackedScene CardScene { get; set; } = null!;
 
 	private Main _main = null!;
+	private CanvasLayer _rewardOverlayLayer = null!;
 	private Control _rewardOverlay = null!;
+	private ColorRect _rewardOverlayShade = null!;
+	private Control _rewardOverlaySurface = null!;
 	private Label _rewardOverlayTitle = null!;
 	private Label _rewardOverlaySubtitle = null!;
 	private HFlowContainer _rewardOverlayChoices = null!;
@@ -37,11 +48,13 @@ public partial class OverlaysPanel : Control, IUiPanel
 	private HBoxContainer _upgradeDeltaPopup = null!;
 	private Button _upgradePlusButton = null!;
 	private Button _upgradeMinusButton = null!;
+	private readonly Dictionary<RewardKind, Texture2D> _eventIcons = new();
+	private Tween? _rewardOpenTween;
 	private Tween? _deckOpenTween;
 	private int _selectedUpgradeDeckIndex = -1;
 	private int _hoveredUpgradeNumberIndex = -1;
 
-	public Control RewardOverlay => _rewardOverlay;
+	public CanvasLayer RewardOverlay => _rewardOverlayLayer;
 	public CanvasLayer DeckOverlay => _deckOverlay;
 	public Button DeckOverlayCloseButton => _deckCloseButton;
 
@@ -52,7 +65,10 @@ public partial class OverlaysPanel : Control, IUiPanel
 			throw new InvalidOperationException("OverlaysPanel 需要在 tscn 中配置 RewardChoiceButtonScene。");
 		if (CardScene == null)
 			throw new InvalidOperationException("OverlaysPanel 需要在 tscn 中配置 CardScene。");
+		_rewardOverlayLayer = GetNode<CanvasLayer>("%RewardOverlayLayer");
 		_rewardOverlay = GetNode<Control>("%RewardOverlay");
+		_rewardOverlayShade = GetNode<ColorRect>("%RewardOverlayShade");
+		_rewardOverlaySurface = GetNode<Control>("%RewardOverlaySurface");
 		_rewardOverlayTitle = GetNode<Label>("%RewardOverlayTitle");
 		_rewardOverlaySubtitle = GetNode<Label>("%RewardOverlaySubtitle");
 		_rewardOverlayChoices = GetNode<HFlowContainer>("%RewardOverlayChoices");
@@ -66,6 +82,7 @@ public partial class OverlaysPanel : Control, IUiPanel
 		_deckOverlaySubtitle = GetNode<Label>("%DeckOverlaySubtitle");
 		_deckOverlayCards = GetNode<HFlowContainer>("%DeckOverlayCards");
 		_deckCloseButton = GetNode<Button>("%DeckOverlayCloseButton");
+		LoadEventIcons();
 		BuildUpgradeDeltaPopup();
 
 		_rewardBackButton.Pressed += () =>
@@ -104,9 +121,18 @@ public partial class OverlaysPanel : Control, IUiPanel
 
 	private void RefreshRewardOverlay(GameState state)
 	{
-		_rewardOverlay.Visible = state.AwaitingReward;
+		var wasVisible = _rewardOverlayLayer.Visible;
+		_rewardOverlayLayer.Visible = state.AwaitingReward;
 		if (!state.AwaitingReward)
+		{
+			_rewardOpenTween?.Kill();
+			_rewardOpenTween = null;
+			_main.HideKeywordTooltip();
 			return;
+		}
+
+		if (!wasVisible)
+			CallDeferred(nameof(PlayRewardOpenAnimation));
 
 		Main.Clear(_rewardOverlayChoices);
 		_rewardOverlayTitle.Text = RewardTitle(state);
@@ -129,18 +155,258 @@ public partial class OverlaysPanel : Control, IUiPanel
 		for (var i = 0; i < state.RewardChoices.Count; i++)
 		{
 			var choice = state.RewardChoices[i];
-			var index = i;
-			var button = RewardChoiceButtonScene.Instantiate<Button>();
-			button.Text = RewardButtonText(choice);
-			button.TooltipText = RewardTooltip(choice);
-			button.Disabled = state.GameOver || !RewardChoiceIsActionable(state, choice);
-			button.Pressed += () =>
-			{
-				_main.Engine?.ChooseReward(index);
-				_main.RefreshUi();
-			};
-			_rewardOverlayChoices.AddChild(button);
+			AddRewardChoiceVisual(state, choice, i);
 		}
+	}
+
+	private void AddRewardChoiceVisual(GameState state, RewardChoice choice, int index)
+	{
+		var disabled = state.GameOver || !RewardChoiceIsActionable(state, choice);
+		switch (choice.Kind)
+		{
+			case RewardKind.GainCard:
+			case RewardKind.RemoveCard:
+			case RewardKind.ShopCard:
+			case RewardKind.ShopRemoveCard:
+				if (choice.Card != null)
+				{
+					AddCardRewardChoice(choice, index, disabled);
+					return;
+				}
+				break;
+			case RewardKind.ShopRemoveService:
+			case RewardKind.ShopRefresh:
+			case RewardKind.ShopLeave:
+				AddServiceChoice(choice, index, disabled);
+				return;
+			case RewardKind.SlimeUpgrade:
+				AddSlimeUpgradeChoice(choice, index, disabled);
+				return;
+		}
+
+		AddEventChoice(choice, index, disabled);
+	}
+
+	private void AddEventChoice(RewardChoice choice, int index, bool disabled)
+	{
+		var icon = EventIconFor(choice.Kind);
+		if (icon == null)
+		{
+			AddFallbackTextChoice(choice, index, disabled);
+			return;
+		}
+
+		var slot = new VBoxContainer
+		{
+			CustomMinimumSize = EventChoiceSlotSize,
+			MouseFilter = MouseFilterEnum.Pass,
+			Alignment = BoxContainer.AlignmentMode.Center
+		};
+		slot.AddThemeConstantOverride("separation", UiTokens.Space.Xs);
+		_rewardOverlayChoices.AddChild(slot);
+
+		var button = BuildTextureChoiceButton(icon, EventIconButtonSize, disabled);
+		button.TooltipText = RewardTooltip(choice);
+		button.Pressed += () => ChooseRewardIndex(index);
+		slot.AddChild(button);
+		slot.AddChild(BuildChoiceLabel(EventCaption(choice), EventChoiceSlotSize.X, UiTokens.FontSize.BodyLarge));
+	}
+
+	private void AddServiceChoice(RewardChoice choice, int index, bool disabled)
+	{
+		var icon = EventIconFor(choice.Kind);
+		if (icon == null)
+		{
+			AddFallbackTextChoice(choice, index, disabled);
+			return;
+		}
+
+		var slot = new VBoxContainer
+		{
+			CustomMinimumSize = ServiceChoiceSlotSize,
+			MouseFilter = MouseFilterEnum.Pass,
+			Alignment = BoxContainer.AlignmentMode.Center
+		};
+		slot.AddThemeConstantOverride("separation", UiTokens.Space.Xs);
+		_rewardOverlayChoices.AddChild(slot);
+
+		var button = BuildTextureChoiceButton(icon, ServiceIconButtonSize, disabled);
+		button.TooltipText = RewardTooltip(choice);
+		button.Pressed += () => ChooseRewardIndex(index);
+		slot.AddChild(button);
+		slot.AddChild(BuildChoiceLabel(ServiceCaption(choice), ServiceChoiceSlotSize.X, UiTokens.FontSize.Body));
+	}
+
+	private void AddCardRewardChoice(RewardChoice choice, int index, bool disabled)
+	{
+		if (choice.Card == null)
+			return;
+
+		var slot = new VBoxContainer
+		{
+			CustomMinimumSize = RewardCardStackSlotSize,
+			MouseFilter = MouseFilterEnum.Pass,
+			Alignment = BoxContainer.AlignmentMode.Center
+		};
+		slot.AddThemeConstantOverride("separation", UiTokens.Space.Xs);
+		_rewardOverlayChoices.AddChild(slot);
+
+		var cardSlot = new Control
+		{
+			CustomMinimumSize = OverlayCardSlotSize,
+			MouseFilter = MouseFilterEnum.Pass
+		};
+		slot.AddChild(cardSlot);
+
+		var cardNode = CardScene.Instantiate<CardUI>();
+		cardNode.CustomMinimumSize = OverlayCardSize;
+		cardNode.Size = OverlayCardSize;
+		cardNode.HandIndex = index;
+		cardSlot.AddChild(cardNode);
+
+		var cardPosition = (OverlayCardSlotSize - OverlayCardSize) * 0.5f;
+		cardNode.SetLayoutTarget(cardPosition, 0.0f, Vector2.One);
+		cardNode.Setup(new CardInstance(-300_000 - index, choice.Card), false, disabled, RewardTooltip(choice));
+		cardNode.CardHovered += OnReadonlyCardTooltipHovered;
+		cardNode.CardPressed += _ => ChooseRewardIndex(index);
+
+		slot.AddChild(BuildChoiceLabel(CardChoiceCaption(choice), RewardCardStackSlotSize.X, UiTokens.FontSize.Body));
+	}
+
+	private void AddSlimeUpgradeChoice(RewardChoice choice, int index, bool disabled)
+	{
+		var button = new Button
+		{
+			Text = "",
+			CustomMinimumSize = SlimeUpgradeBoardSize,
+			FocusMode = FocusModeEnum.None,
+			MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand,
+			Disabled = disabled,
+			ClipContents = true
+		};
+		ApplyStickerButtonStyle(button);
+		button.Pressed += () => ChooseRewardIndex(index);
+		_rewardOverlayChoices.AddChild(button);
+
+		var margin = new MarginContainer
+		{
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		FillParent(margin);
+		margin.AddThemeConstantOverride("margin_left", UiTokens.Space.Sm);
+		margin.AddThemeConstantOverride("margin_top", UiTokens.Space.Sm - UiTokens.Space.Xxs);
+		margin.AddThemeConstantOverride("margin_right", UiTokens.Space.Sm);
+		margin.AddThemeConstantOverride("margin_bottom", UiTokens.Space.Sm);
+		button.AddChild(margin);
+
+		var box = new VBoxContainer
+		{
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		box.AddThemeConstantOverride("separation", UiTokens.Space.Xs);
+		margin.AddChild(box);
+
+		var title = BuildStickerLabel(SlimeUpgradeTitle(choice), UiTokens.FontSize.TitleSmall, true);
+		box.AddChild(title);
+
+		var underline = new ColorRect
+		{
+			CustomMinimumSize = new Vector2(0.0f, 3.0f),
+			MouseFilter = MouseFilterEnum.Ignore,
+			Color = UiTokens.ColorToken.Ink
+		};
+		box.AddChild(underline);
+
+		box.AddChild(BuildStickerLabel(SlimeUpgradeBody(choice), UiTokens.FontSize.Body, false));
+
+		var tooltip = SlimeUpgradeTooltip(choice);
+		button.MouseEntered += () => _main.ShowKeywordTooltip(button, tooltip, true);
+		button.MouseExited += () => _main.HideKeywordTooltip(button);
+	}
+
+	private void AddFallbackTextChoice(RewardChoice choice, int index, bool disabled)
+	{
+		var button = RewardChoiceButtonScene.Instantiate<Button>();
+		button.Text = RewardButtonText(choice);
+		button.TooltipText = RewardTooltip(choice);
+		button.Disabled = disabled;
+		button.Pressed += () => ChooseRewardIndex(index);
+		_rewardOverlayChoices.AddChild(button);
+	}
+
+	private void ChooseRewardIndex(int index)
+	{
+		ResetUpgradeSelection();
+		_main.Engine?.ChooseReward(index);
+		_main.RefreshUi();
+	}
+
+	private TextureButton BuildTextureChoiceButton(Texture2D icon, Vector2 size, bool disabled)
+	{
+		var button = new TextureButton
+		{
+			CustomMinimumSize = size,
+			TextureNormal = icon,
+			TexturePressed = icon,
+			TextureHover = icon,
+			TextureDisabled = icon,
+			IgnoreTextureSize = true,
+			StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+			FocusMode = FocusModeEnum.None,
+			MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand,
+			Disabled = disabled
+		};
+		button.MouseEntered += () =>
+		{
+			if (!button.Disabled)
+				button.Modulate = new Color(1.0f, 0.98f, 0.82f, 1.0f);
+		};
+		button.MouseExited += () => button.Modulate = button.Disabled ? DisabledModulate() : Colors.White;
+		button.Modulate = disabled ? DisabledModulate() : Colors.White;
+		return button;
+	}
+
+	private static Label BuildChoiceLabel(string text, float width, int fontSize)
+	{
+		var label = new Label
+		{
+			Text = text,
+			CustomMinimumSize = new Vector2(width, 0.0f),
+			HorizontalAlignment = HorizontalAlignment.Center,
+			AutowrapMode = TextServer.AutowrapMode.WordSmart,
+			ThemeTypeVariation = UiTokens.ThemeType.OverlaySubtitleLabel,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		label.AddThemeFontSizeOverride("font_size", fontSize);
+		return label;
+	}
+
+	private static Label BuildStickerLabel(string text, int fontSize, bool title)
+	{
+		var label = new Label
+		{
+			Text = text,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			AutowrapMode = TextServer.AutowrapMode.WordSmart,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		label.AddThemeColorOverride("font_color", title ? UiTokens.ColorToken.Ink : new Color(0.086f, 0.067f, 0.047f, 1.0f));
+		label.AddThemeFontSizeOverride("font_size", fontSize);
+		return label;
+	}
+
+	private static void FillParent(Control control)
+	{
+		control.AnchorLeft = 0.0f;
+		control.AnchorTop = 0.0f;
+		control.AnchorRight = 1.0f;
+		control.AnchorBottom = 1.0f;
+		control.GrowHorizontal = GrowDirection.Both;
+		control.GrowVertical = GrowDirection.Both;
+		control.OffsetLeft = 0.0f;
+		control.OffsetTop = 0.0f;
+		control.OffsetRight = 0.0f;
+		control.OffsetBottom = 0.0f;
 	}
 
 	private void RefreshUpgradeChoices(GameState state)
@@ -443,6 +709,142 @@ public partial class OverlaysPanel : Control, IUiPanel
 		if (!string.IsNullOrWhiteSpace(tags))
 			pieces.Add($"tag：{tags}");
 		return string.Join("\n", pieces);
+	}
+
+	private void LoadEventIcons()
+	{
+		_eventIcons.Clear();
+		LoadEventIcon(RewardKind.GainPack, "cardpak.png");
+		LoadEventIcon(RewardKind.UpgradePack, "update.png");
+		LoadEventIcon(RewardKind.RemovePack, "delete.png");
+		LoadEventIcon(RewardKind.Shop, "shop.png");
+		LoadEventIcon(RewardKind.SlimeUpgradePack, "slimeupdate.png");
+		LoadEventIcon(RewardKind.RandomEvent, "rand.png");
+		LoadEventIcon(RewardKind.Gold, "getgold.png");
+		LoadEventIcon(RewardKind.Skip, "arrow_right.svg");
+		LoadEventIcon(RewardKind.ShopRemoveService, "delete.png");
+		LoadEventIcon(RewardKind.ShopRefresh, "refresh.svg");
+		LoadEventIcon(RewardKind.ShopLeave, "arrow_right.svg");
+	}
+
+	private void LoadEventIcon(RewardKind kind, string fileName)
+	{
+		var texture = GD.Load<Texture2D>($"{EventIconBasePath}{fileName}");
+		if (texture != null)
+			_eventIcons[kind] = texture;
+	}
+
+	private Texture2D? EventIconFor(RewardKind kind)
+	{
+		return _eventIcons.TryGetValue(kind, out var icon) ? icon : null;
+	}
+
+	private void PlayRewardOpenAnimation()
+	{
+		if (!_rewardOverlayLayer.Visible)
+			return;
+
+		_rewardOpenTween?.Kill();
+		_rewardOverlay.Modulate = new Color(1.0f, 1.0f, 1.0f, 0.0f);
+		_rewardOverlaySurface.PivotOffset = _rewardOverlaySurface.Size * 0.5f;
+		_rewardOverlaySurface.Scale = new Vector2(0.97f, 0.97f);
+		_rewardOverlayShade.Modulate = new Color(1.0f, 1.0f, 1.0f, 0.0f);
+
+		_rewardOpenTween = CreateTween();
+		_rewardOpenTween.SetParallel();
+		_rewardOpenTween.TweenProperty(_rewardOverlay, "modulate", Colors.White, UiTokens.Motion.Normal)
+			.SetTrans(Tween.TransitionType.Sine)
+			.SetEase(Tween.EaseType.Out);
+		_rewardOpenTween.TweenProperty(_rewardOverlayShade, "modulate", Colors.White, UiTokens.Motion.Normal)
+			.SetTrans(Tween.TransitionType.Sine)
+			.SetEase(Tween.EaseType.Out);
+		_rewardOpenTween.TweenProperty(_rewardOverlaySurface, "scale", Vector2.One, UiTokens.Motion.Panel)
+			.SetTrans(Tween.TransitionType.Cubic)
+			.SetEase(Tween.EaseType.Out);
+	}
+
+	private static string EventCaption(RewardChoice choice)
+	{
+		return choice.Kind == RewardKind.Gold && choice.Gold > 0 ? $"金币 +{choice.Gold}" : choice.Label;
+	}
+
+	private static string ServiceCaption(RewardChoice choice)
+	{
+		if (choice.Kind == RewardKind.ShopLeave)
+			return "离开商店";
+		if (choice.Price > 0)
+			return $"{choice.Label.Split(" - ", StringSplitOptions.None)[0]}\n{choice.Price} 金币";
+		return choice.Label;
+	}
+
+	private static string CardChoiceCaption(RewardChoice choice)
+	{
+		return choice.Kind switch
+		{
+			RewardKind.GainCard => "加入卡组",
+			RewardKind.RemoveCard => "移除",
+			RewardKind.ShopCard => choice.Sold ? "已售" : $"{choice.Price} 金币",
+			RewardKind.ShopRemoveCard => $"{choice.Price} 金币",
+			_ => choice.Label
+		};
+	}
+
+	private static string SlimeUpgradeTitle(RewardChoice choice)
+	{
+		return choice.UpgradeKind == "size" ? "初始体积" : choice.Status;
+	}
+
+	private static string SlimeUpgradeBody(RewardChoice choice)
+	{
+		if (choice.UpgradeKind == "size")
+			return $"之后每场战斗的初始史莱姆 size +{choice.SizeAmount:0.##}。";
+		return $"之后每场战斗的初始史莱姆获得 {choice.Status}{Math.Max(1, choice.Amount)}。";
+	}
+
+	private static string SlimeUpgradeTooltip(RewardChoice choice)
+	{
+		var baseText = $"{SlimeUpgradeTitle(choice)}\n{SlimeUpgradeBody(choice)}";
+		if (choice.UpgradeKind != "status" || string.IsNullOrWhiteSpace(choice.Status))
+			return baseText;
+
+		var slime = new SlimeState { Size = 1.0 };
+		slime.Statuses[choice.Status] = Math.Max(1, choice.Amount);
+		return KeywordGlossary.AppendSlimeTooltip(baseText, slime);
+	}
+
+	private static Color DisabledModulate()
+	{
+		return new Color(0.58f, 0.62f, 0.62f, 0.62f);
+	}
+
+	private static void ApplyStickerButtonStyle(Button button)
+	{
+		button.AddThemeStyleboxOverride("normal", BuildStickerStyle(new Color(0.973f, 0.918f, 0.761f, 0.98f)));
+		button.AddThemeStyleboxOverride("hover", BuildStickerStyle(new Color(1.0f, 0.948f, 0.790f, 1.0f)));
+		button.AddThemeStyleboxOverride("pressed", BuildStickerStyle(new Color(0.910f, 0.835f, 0.650f, 1.0f)));
+		button.AddThemeStyleboxOverride("disabled", BuildStickerStyle(new Color(0.780f, 0.746f, 0.650f, 0.76f)));
+		button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+	}
+
+	private static StyleBoxFlat BuildStickerStyle(Color background)
+	{
+		return new StyleBoxFlat
+		{
+			BgColor = background,
+			BorderWidthLeft = 4,
+			BorderWidthTop = 4,
+			BorderWidthRight = 4,
+			BorderWidthBottom = 4,
+			BorderColor = UiTokens.ColorToken.Ink,
+			CornerRadiusTopLeft = UiTokens.Radius.Md,
+			CornerRadiusTopRight = UiTokens.Radius.Md,
+			CornerRadiusBottomRight = UiTokens.Radius.Md,
+			CornerRadiusBottomLeft = UiTokens.Radius.Md,
+			ShadowColor = UiTokens.Shadow.KeywordTooltipColor,
+			ShadowSize = UiTokens.Shadow.KeywordTooltipSize,
+			ShadowOffset = UiTokens.Shadow.KeywordTooltipOffset,
+			AntiAliasing = true
+		};
 	}
 
 	private static string RewardTitle(GameState state)
